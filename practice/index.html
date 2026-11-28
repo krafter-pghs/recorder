@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scale Practice</title>
+<style>
+  :root { --red:#b3121b; --red-soft:#fbe9ea; --ink:#141414; --mute:#5f6368; --line:#e2e2e2; --ok:#137333; --ok-soft:#e6f4ea; --warn:#a15c00; --bg:#f6f6f4; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); font-size:15px; }
+  header { background:#111; color:#fff; padding:12px 20px; display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0; }
+  header .me { color:#ccc; font-size:13px; }
+  header button { background:transparent; color:#ccc; border:1px solid #555; border-radius:6px; padding:5px 10px; cursor:pointer; font-size:13px; }
+  main { max-width:980px; margin:0 auto; padding:18px; display:grid; gap:14px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
+  .card h2 { font-size:16px; margin:0 0 12px; }
+  .row { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; }
+  label.f { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--mute); font-weight:600; text-transform:uppercase; letter-spacing:.03em; }
+  select { font-size:15px; padding:7px 8px; border:1px solid #ccc; border-radius:6px; background:#fff; }
+  .chk { display:flex; gap:6px; align-items:center; font-size:14px; }
+  .btn { font-size:15px; padding:10px 16px; border-radius:7px; border:0; background:var(--red); color:#fff; cursor:pointer; font-weight:600; }
+  .btn.sec { background:#fff; color:var(--ink); border:1px solid #bbb; }
+  .btn:disabled { background:#bdbdbd; cursor:default; }
+  .levels { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .lvl { text-align:left; background:#fff; border:2px solid var(--line); border-radius:10px; padding:12px; cursor:pointer; font:inherit; }
+  .lvl.on { border-color:var(--red); background:var(--red-soft); }
+  .lvl b { display:block; font-size:16px; }
+  .modes { display:flex; gap:8px; flex-wrap:wrap; }
+  .mode { border:1px solid #ccc; background:#fff; border-radius:20px; padding:6px 14px; cursor:pointer; font-size:14px; }
+  .mode.on { background:#111; color:#fff; border-color:#111; }
+  .mode:disabled { opacity:.45; cursor:default; }
+  .staffwrap { overflow-x:auto; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  .big { display:grid; grid-template-columns:1fr 1fr; gap:14px; align-items:stretch; }
+  .target { text-align:center; padding:10px; }
+  .target .n { font-size:56px; font-weight:800; line-height:1; }
+  .target .c { color:var(--mute); margin-top:6px; }
+  .meter { position:relative; height:46px; background:#f1f1f1; border-radius:8px; overflow:hidden; margin-top:8px; }
+  .meter .band { position:absolute; top:0; bottom:0; background:var(--ok-soft); border-left:2px solid #a8d5b5; border-right:2px solid #a8d5b5; }
+  .meter .mid { position:absolute; top:0; bottom:0; left:50%; width:2px; background:#999; }
+  .meter .needle { position:absolute; top:4px; bottom:4px; width:6px; margin-left:-3px; background:var(--ink); border-radius:3px; transition:left .08s; }
+  .meter .lab { position:absolute; bottom:2px; font-size:11px; color:var(--mute); }
+  .hold { height:8px; background:#eee; border-radius:4px; margin-top:8px; overflow:hidden; } .hold i { display:block; height:100%; width:0; background:var(--ok); }
+  .fb { font-size:18px; font-weight:650; margin-top:10px; min-height:26px; text-align:center; }
+  .fb.good { color:var(--ok); } .fb.bad { color:var(--red); } .fb.mute { color:var(--mute); font-weight:500; }
+  .finger { border:1px dashed #ccc; border-radius:8px; padding:12px; color:var(--mute); font-size:14px; }
+  .done { background:var(--ok-soft); border-color:#a8d5b5; }
+  .msg { padding:10px 12px; border-radius:8px; font-size:14px; } .msg.bad { background:var(--red-soft); color:#7a0c12; }
+  .muted { color:var(--mute); font-size:13px; }
+  @media (max-width:720px){ .big { grid-template-columns:1fr; } .levels { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header><h1>Scale Practice</h1><div class="me" id="me"></div></header>
+<main id="app"></main>
+
+<script>
+/* ======================= MUSIC DATA ======================= */
+const LETTERS = ['C','D','E','F','G','A','B'];
+const LETTER_PC = {C:0,D:2,E:4,F:5,G:7,A:9,B:11};
+// Written key choices (the student's written note). Index = written pitch class.
+const ROOT_MAJOR = ['C','D♭','D','E♭','E','F','G♭','G','A♭','A','B♭','B'];
+const ROOT_MINOR = ['C','C♯','D','E♭','E','F','F♯','G','G♯','A','B♭','B'];
+const ROOT_LABEL = ['C','C♯/D♭','D','E♭','E','F','F♯/G♭','G','A♭/G♯','A','B♭','B'];
+const SCALES = {
+  'Major':            { up:[0,2,4,5,7,9,11],  letters:[0,1,2,3,4,5,6], minor:false },
+  'Natural Minor':    { up:[0,2,3,5,7,8,10],  letters:[0,1,2,3,4,5,6], minor:true },
+  'Harmonic Minor':   { up:[0,2,3,5,7,8,11],  letters:[0,1,2,3,4,5,6], minor:true },
+  'Melodic Minor':    { up:[0,2,3,5,7,9,11],  letters:[0,1,2,3,4,5,6], minor:true, down:[0,2,3,5,7,8,10] },
+  'Major Blues':      { up:[0,2,3,4,7,9],     letters:[0,1,2,2,4,5],   minor:false },
+  'Minor Blues':      { up:[0,3,5,6,7,10],    letters:[0,2,3,4,4,6],   minor:true },
+  'Whole Tone':       { up:[0,2,4,6,8,10],    letters:[0,1,2,3,4,5],   minor:false },
+  'Chromatic':        { up:[0,1,2,3,4,5,6,7,8,9,10,11], letters:null, minor:false }
+};
+// t = semitones written→concert; clef; rootOct = written octave for the bottom note; low = needs long analysis window
+const INSTRUMENTS = [
+  {name:'Flute', t:0, clef:'treble', rootOct:4},
+  {name:'Oboe', t:0, clef:'treble', rootOct:4},
+  {name:'B♭ Clarinet', t:-2, clef:'treble', rootOct:4},
+  {name:'Bass Clarinet', t:-14, clef:'treble', rootOct:4},
+  {name:'Alto Saxophone', t:-9, clef:'treble', rootOct:4},
+  {name:'Tenor Saxophone', t:-14, clef:'treble', rootOct:4},
+  {name:'Baritone Saxophone', t:-21, clef:'treble', rootOct:4, low:true},
+  {name:'Trumpet', t:-2, clef:'treble', rootOct:4},
+  {name:'French Horn', t:-7, clef:'treble', rootOct:4},
+  {name:'Trombone', t:0, clef:'bass', rootOct:3},
+  {name:'Baritone (bass clef)', t:0, clef:'bass', rootOct:3},
+  {name:'Baritone (treble clef)', t:-14, clef:'treble', rootOct:4},
+  {name:'Tuba', t:0, clef:'bass', rootOct:2, low:true},
+  {name:'Bassoon', t:0, clef:'bass', rootOct:3},
+  {name:'Mallet Percussion', t:0, clef:'treble', rootOct:4},
+  {name:'Piano / Keys', t:0, clef:'treble', rootOct:4},
+  {name:'Guitar', t:-12, clef:'treble', rootOct:3},
+  {name:'Bass Guitar', t:-12, clef:'bass', rootOct:2, low:true}
+];
+const LEVELS = [
+  {id:'beg', name:'Beginner', cents:30, text:'Right note, roughly in tune'},
+  {id:'int', name:'Intermediate', cents:15, text:'Solid intonation'},
+  {id:'adv', name:'Advanced', cents:8, text:'Strict intonation'}
+];
+const HOLD_MS = 450;   // note must sit in the window this long
+
+/* ======================= SCALE BUILDER ======================= */
+function accFor(diff){ diff = ((diff % 12) + 12) % 12; if (diff > 6) diff -= 12; return diff; }  // -2..+2 in practice
+function spell(letterIdx, pc){
+  const L = LETTERS[((letterIdx % 7) + 7) % 7], a = accFor(pc - LETTER_PC[L]);
+  return { letter:L, acc:a };
+}
+function noteName(n){ return n.letter + ({'-2':'𝄫','-1':'♭','0':'','1':'♯','2':'𝄪'})[n.acc]; }
+/** Build the written scale: [{letter, acc, octave, midi}] up and back down; thirds optional. */
+function buildScale(rootPc, type, octaves, thirds, rootOct){
+  const S = SCALES[type];
+  const rootName = (S.minor ? ROOT_MINOR : ROOT_MAJOR)[rootPc];
+  const rootLetterIdx = LETTERS.indexOf(rootName[0]);
+  const baseMidi = 12*(rootOct+1) + rootPc;          // written midi of the bottom note
+  function degreeNote(steps, set, ascending){
+    // steps: index into the scale across octaves
+    const len = set.length, oct = Math.floor(steps/len), i = ((steps%len)+len)%len;
+    const midi = baseMidi + 12*oct + set[i], pc = ((midi % 12) + 12) % 12;
+    let sp;
+    if (S.letters) sp = spell(rootLetterIdx + S.letters[i], pc);
+    else { // chromatic: sharps going up, flats coming down, natural letters when possible
+      const sharp = ['C','C','D','D','E','F','F','G','G','A','A','B'], flat = ['C','D','D','E','E','F','G','G','A','A','B','B'];
+      const L = (ascending ? sharp : flat)[pc]; sp = { letter:L, acc:accFor(pc - LETTER_PC[L]) };
+    }
+    // octave for staff position comes from the letter, not the midi (B♯/C♭ edge cases)
+    const letterOct = Math.floor((midi - LETTER_PC[sp.letter] - sp.acc) / 12) - 1;
+    return { letter:sp.letter, acc:sp.acc, octave:letterOct, midi:midi };
+  }
+  const len = SCALES[type].up.length, top = len*octaves;
+  let up = [], down = [];
+  for (let k=0; k<=top; k++) up.push(degreeNote(k, S.up, true));
+  const dset = S.down || S.up;
+  for (let k=top-1; k>=0; k--) down.push(degreeNote(k, dset, false));
+  // descending melodic minor uses natural-minor notes but the same letters
+  if (!thirds) return up.concat(down);
+  // In 3rds: 1-3, 2-4, 3-5 … up; then the mirror coming down
+  // Up:   C E, D F, E G, F A, G B, A C, B D, C   (the last pair reaches one step past the top)
+  // Down: (top C shared) A, B G, A F, G E, F D, E C, D B, C
+  const seq = [];
+  for (let k=0; k<top; k++){ seq.push(degreeNote(k, S.up, true), degreeNote(k+2, S.up, true)); }
+  seq.push(degreeNote(top, S.up, true));
+  for (let k=top; k>0; k--){ if (k!==top) seq.push(degreeNote(k, dset, false)); seq.push(degreeNote(k-2, dset, false)); }
+  seq.push(degreeNote(0, dset, false));
+  return seq;
+}
+
+/* ======================= STAFF (SVG) ======================= */
+function diatonic(n){ return n.octave*7 + LETTERS.indexOf(n.letter); }
+function staffSVG(notes, cur, clef){
+  const space = 10, left = 70, dx = 38, top = 50, W = left + notes.length*dx + 30, H = 170;
+  const bottomStep = clef==='treble' ? diatonic({letter:'E',octave:4}) : diatonic({letter:'G',octave:2});
+  const yOf = st => top + 4*space - (st - bottomStep)*(space/2);
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`;
+  for (let i=0;i<5;i++) s += `<line x1="10" x2="${W-10}" y1="${top+i*space}" y2="${top+i*space}" stroke="#333" stroke-width="1"/>`;
+  s += clef==='treble'
+    ? `<text x="14" y="${top+4*space+9}" font-size="62" font-family="'Noto Music','Bravura','Segoe UI Symbol','Apple Symbols',serif">𝄞</text>`
+    : `<text x="16" y="${top+3*space+3}" font-size="38" font-family="'Noto Music','Bravura','Segoe UI Symbol','Apple Symbols',serif">𝄢</text>`;
+  notes.forEach(function(n,i){
+    const st = diatonic(n), x = left + i*dx + 14, y = yOf(st), col = i===cur ? '#b3121b' : (i<cur ? '#137333' : '#141414');
+    // ledger lines
+    for (let l = bottomStep-2; l >= st; l -= 2) s += `<line x1="${x-11}" x2="${x+11}" y1="${yOf(l)}" y2="${yOf(l)}" stroke="#333"/>`;
+    for (let l = bottomStep+10; l <= st; l += 2) s += `<line x1="${x-11}" x2="${x+11}" y1="${yOf(l)}" y2="${yOf(l)}" stroke="#333"/>`;
+    if (n.acc) s += `<text x="${x-22}" y="${y+5}" font-size="17" fill="${col}">${({'-2':'𝄫','-1':'♭','1':'♯','2':'𝄪'})[n.acc]}</text>`;
+    s += `<ellipse cx="${x}" cy="${y}" rx="6.6" ry="4.8" transform="rotate(-20 ${x} ${y})" fill="${col}"/>`;
+    if (i===cur) s += `<rect x="${x-15}" y="8" width="30" height="${H-16}" rx="6" fill="#b3121b" opacity=".08"/>`;
+  });
+  return s + '</svg>';
+}
+
+/* ======================= PITCH ENGINE (YIN) ======================= */
+function yin(buf, sr, minHz){
+  const half = Math.min(buf.length >> 1, Math.ceil(sr/minHz)+2), d = new Float32Array(half);
+  for (let tau=1; tau<half; tau++){ let s=0; for (let i=0;i<half;i++){ const x = buf[i]-buf[i+tau]; s += x*x; } d[tau]=s; }
+  d[0]=1; let run=0; for (let t=1;t<half;t++){ run += d[t]; d[t] = run ? d[t]*t/run : 1; }
+  let tau=-1; for (let t=2;t<half;t++){ if (d[t] < 0.15){ while (t+1<half && d[t+1] < d[t]) t++; tau=t; break; } }
+  if (tau < 0) return null;
+  const x0 = tau>1 ? tau-1 : tau, x2 = tau+1<half ? tau+1 : tau, s0=d[x0], s1=d[tau], s2=d[x2];
+  const den = 2*(2*s1 - s2 - s0), better = den ? tau + (s2 - s0)/den : tau;
+  return { hz: sr/better, clarity: 1 - s1 };
+}
+const hzToMidi = hz => 69 + 12*Math.log2(hz/440);
+/** cents away from the target pitch class, in whatever octave the student played (−600..+600) */
+function centsFromTarget(midiFloat, targetMidi){ let d = ((midiFloat - targetMidi) % 12 + 12) % 12; if (d > 6) d -= 12; return d*100; }
+
+/* ======================= STATE ======================= */
+const store = { get(k,d){ try { const v = localStorage.getItem('practice.'+k); return v===null ? d : JSON.parse(v); } catch(e){ return d; } },
+                set(k,v){ try { localStorage.setItem('practice.'+k, JSON.stringify(v)); } catch(e){} } };
+let S = { instrument: store.get('instrument', null), level: store.get('level', 'beg'),
+          root: store.get('root', 0), type: store.get('type', 'Major'), octaves: store.get('octaves', 1), thirds: store.get('thirds', false),
+          mode: 'learn', running:false, idx:0, notes:[], done:false };
+function inst(){ return INSTRUMENTS.find(i => i.name===S.instrument); }
+function level(){ return LEVELS.find(l => l.id===S.level) || LEVELS[0]; }
+const $ = id => document.getElementById(id);
+const opt = (v,l,sel) => `<option value="${v}"${sel?' selected':''}>${l}</option>`;
+
+/* ======================= SCREENS ======================= */
+function render(){
+  $('me').innerHTML = S.instrument ? `${S.instrument} · ${level().name} <button onclick="changeSetup()">Change</button>` : '';
+  if (!S.instrument){ renderSetup(); return; }
+  renderPractice();
+}
+function changeSetup(){ stopListening(); S.instrument=null; render(); }
+function renderSetup(){
+  const saved = store.get('instrument', null);
+  $('app').innerHTML = `<div class="card"><h2>Set up (saved on this device)</h2>
+    <div class="row"><label class="f">Instrument<select id="si">${'<option value="">Choose…</option>'+INSTRUMENTS.map(i=>opt(i.name,i.name,i.name===saved)).join('')}</select></label></div>
+    <h2 style="margin-top:18px">Level</h2><div class="levels">${LEVELS.map(l=>`<button class="lvl ${S.level===l.id?'on':''}" onclick="S.level='${l.id}';renderSetup()"><b>${l.name}</b><span class="muted">${l.text} · within ±${l.cents} cents</span></button>`).join('')}</div>
+    <div style="margin-top:16px"><button class="btn" onclick="saveSetup()">Start practicing</button></div>
+    <p class="muted">Nothing is recorded or sent anywhere. Your choices are remembered only on this device.</p></div>`;
+}
+function saveSetup(){ const v = $('si').value; if (!v){ alertMsg('Choose your instrument.'); return; } S.instrument=v; store.set('instrument',v); store.set('level',S.level); render(); }
+function alertMsg(m){ const c=document.querySelector('.card'); if(c) c.insertAdjacentHTML('afterbegin',`<div class="msg bad" style="margin-bottom:10px">${m}</div>`); }
+
+function setOpt(k,v){ S[k]=v; store.set(k,v); stopListening(); S.idx=0; S.done=false; renderPractice(); }
+function renderPractice(){
+  const I = inst();
+  S.notes = buildScale(S.root, S.type, S.octaves, S.thirds, I.rootOct);
+  const name = (SCALES[S.type].minor ? ROOT_MINOR : ROOT_MAJOR)[S.root];
+  const concertPc = ((S.root + I.t) % 12 + 12) % 12, concertName = (SCALES[S.type].minor ? ROOT_MINOR : ROOT_MAJOR)[concertPc];
+  const cur = S.notes[Math.min(S.idx, S.notes.length-1)];
+  $('app').innerHTML = `
+  <div class="card"><div class="row">
+    <label class="f">Starting note (your written key)<select onchange="setOpt('root',+this.value)">${ROOT_LABEL.map((n,i)=>opt(i,n,i===S.root)).join('')}</select></label>
+    <label class="f">Scale<select onchange="setOpt('type',this.value)">${Object.keys(SCALES).map(t=>opt(t,t,t===S.type)).join('')}</select></label>
+    <label class="f">Octaves<select onchange="setOpt('octaves',+this.value)">${opt(1,'1 octave',S.octaves===1)}${opt(2,'2 octaves',S.octaves===2)}</select></label>
+    <label class="chk"><input type="checkbox" ${S.thirds?'checked':''} onchange="setOpt('thirds',this.checked)"> In 3rds</label>
+    <label class="f">Level<select onchange="S.level=this.value;store.set('level',S.level);render()">${LEVELS.map(l=>opt(l.id,l.name+' (±'+l.cents+'¢)',l.id===S.level)).join('')}</select></label>
+  </div>
+  <p class="muted" style="margin:10px 0 0">${name} ${S.type}${I.t ? ` · sounds as concert ${concertName}` : ''}${S.thirds?' · in 3rds':''} · ${S.notes.length} notes up and back down</p></div>
+
+  <div class="card"><div class="modes">
+    <button class="mode on">1 · Learn (no tempo)</button>
+    <button class="mode" disabled title="Coming next">2 · Whole notes</button>
+    <button class="mode" disabled title="Coming next">3 · Half notes</button>
+    <button class="mode" disabled title="Coming next">4 · Quarter-eighth</button>
+  </div>
+  <p class="muted" style="margin:10px 0 0">Learn: play each note and hold it steady. The next note appears when you're in tune. Any octave counts.</p></div>
+
+  <div class="card"><div class="staffwrap" id="staff">${staffSVG(S.notes, S.done ? -1 : S.idx, I.clef)}</div></div>
+
+  <div class="big">
+    <div class="card ${S.done?'done':''}" id="tcard">${S.done ? doneHtml() : `
+      <div class="target"><div class="muted">Note ${S.idx+1} of ${S.notes.length} · play</div><div class="n" id="tn">${noteName(cur)}</div>
+      <div class="c">${I.t ? 'concert '+noteName(concertSpelling(cur)) : '&nbsp;'}</div></div>
+      <div class="meter" id="meter"><div class="band" style="left:${50-level().cents/2}%;width:${level().cents}%"></div><div class="mid"></div>
+        <div class="needle" id="needle" style="left:50%;opacity:.15"></div><span class="lab" style="left:6px">flat</span><span class="lab" style="right:6px">sharp</span></div>
+      <div class="hold"><i id="hold"></i></div>
+      <div class="fb mute" id="fb">${S.running ? 'Listening…' : 'Press Start and play.'}</div>
+      <div style="text-align:center;margin-top:12px">${S.running ? '<button class="btn sec" onclick="stopListening();renderPractice()">Stop</button>' : '<button class="btn" onclick="startListening()">● Start</button>'}
+        <button class="btn sec" onclick="S.idx=Math.max(0,S.idx-1);renderPractice()">◀ Back</button> <button class="btn sec" onclick="skip()">Skip ▶</button></div>`}
+    </div>
+    <div class="card"><h2>Fingering</h2><div class="finger">${fingeringHtml(cur)}</div></div>
+  </div>`;
+}
+function concertSpelling(n){ // display only: concert name of a written note
+  const I = inst(), pc = (((n.midi + I.t) % 12) + 12) % 12;
+  const names = ['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
+  return { letter:names[pc][0], acc: names[pc].length>1 ? (names[pc][1]==='♯'?1:-1) : 0 };
+}
+function fingeringHtml(n){
+  return `<b>${noteName(n)}</b><br>Fingering charts are being checked by your teacher and will appear here soon.`;
+}
+function doneHtml(){
+  const L = level(), next = LEVELS[LEVELS.indexOf(L)+1];
+  return `<div class="target"><div class="n" style="font-size:34px">Scale complete ✓</div>
+    <div class="c">${S.notes.length} notes at ${L.name} (±${L.cents}¢)</div></div>
+    <div style="text-align:center;margin-top:12px"><button class="btn" onclick="S.idx=0;S.done=false;renderPractice()">Again</button>
+    ${next ? ` <button class="btn sec" onclick="S.level='${next.id}';store.set('level','${next.id}');S.idx=0;S.done=false;render()">Try ${next.name} (±${next.cents}¢)</button>` : ''}</div>`;
+}
+function skip(){ S.idx++; if (S.idx >= S.notes.length){ S.done=true; stopListening(); } renderPractice(); }
+
+/* ======================= LISTENING LOOP ======================= */
+let ac=null, stream=null, an=null, buf=null, timer=null, holdStart=0, lastGood=0;
+async function startListening(){
+  try {
+    if (!navigator.mediaDevices) throw new Error('This browser has no microphone access. Use Chrome.');
+    stream = await navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:false } });
+  } catch(e){ alertMsg('Microphone blocked ('+(e.name||'')+'). Click the mic icon in the address bar, allow it, and reload.'); return; }
+  ac = new (window.AudioContext||window.webkitAudioContext)(); await ac.resume();
+  const src = ac.createMediaStreamSource(stream); an = ac.createAnalyser();
+  an.fftSize = inst().low ? 4096 : 2048; buf = new Float32Array(an.fftSize); src.connect(an);
+  S.running = true; holdStart = 0; renderPractice();
+  timer = setInterval(tick, 40);
+}
+function stopListening(){ clearInterval(timer); timer=null; S.running=false; if (stream) stream.getTracks().forEach(t=>t.stop()); stream=null; if (ac) ac.close(); ac=null; }
+function tick(){
+  if (S.done || !an) return;
+  an.getFloatTimeDomainData(buf);
+  let rms=0; for (let i=0;i<buf.length;i++) rms += buf[i]*buf[i]; rms = Math.sqrt(rms/buf.length);
+  const fb=$('fb'), needle=$('needle'), hold=$('hold'); if (!fb) return;
+  const target = S.notes[S.idx], concertTarget = target.midi + inst().t;
+  if (rms < 0.01){ setHold(0); needle.style.opacity=.15; fb.className='fb mute'; fb.textContent='Listening…'; return; }
+  const r = yin(buf, ac.sampleRate, inst().low ? 35 : 60);
+  if (!r || r.clarity < 0.75){ setHold(0); fb.className='fb mute'; fb.textContent='Listening…'; return; }
+  const m = hzToMidi(r.hz), c = centsFromTarget(m, concertTarget), W = level().cents;
+  needle.style.opacity = 1; needle.style.left = Math.max(2, Math.min(98, 50 + c/2)) + '%';   // meter shows ±100¢
+  if (Math.abs(c) <= W){
+    if (!holdStart) holdStart = performance.now();
+    const p = (performance.now()-holdStart)/HOLD_MS; setHold(p);
+    fb.className='fb good'; fb.textContent = 'In tune — hold it' + (Math.abs(c)>=3 ? ` (${c>0?'+':''}${Math.round(c)}¢)` : '');
+    if (p >= 1){ S.idx++; holdStart=0; if (S.idx >= S.notes.length){ S.done=true; stopListening(); } renderPractice(); }
+  } else {
+    holdStart = 0; setHold(0);
+    if (Math.abs(c) <= 60){ fb.className='fb bad'; fb.textContent = c>0 ? `A little sharp (+${Math.round(c)}¢) — lower it` : `A little flat (${Math.round(c)}¢) — raise it`; }
+    else { const heard = ['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'][(((Math.round(m) - inst().t) % 12) + 12) % 12];
+           fb.className='fb bad'; fb.textContent = `That sounds like ${heard} — looking for ${noteName(target)}`; }
+  }
+  function setHold(p){ if (hold) hold.style.width = Math.min(100, p*100) + '%'; }
+}
+
+/* expose for tests */
+window.__t = { buildScale, noteName, centsFromTarget, yin, hzToMidi, INSTRUMENTS, SCALES, S };
+render();
+</script>
+</body>
+</html>
