@@ -99,7 +99,8 @@ const LEVELS = [
   {id:'int', name:'Intermediate', cents:15, text:'Solid intonation'},
   {id:'adv', name:'Advanced', cents:8, text:'Strict intonation'}
 ];
-const HOLD_MS = 450;   // note must sit in the window this long
+const GRACE_MS = 400;  // a wobble out of the window shorter than this doesn't reset the hold
+const MANUAL_READY_MS = 1000; // manual mode: in tune this long before Next lights up
 
 /* ======================= SCALE BUILDER ======================= */
 function accFor(diff){ diff = ((diff % 12) + 12) % 12; if (diff > 6) diff -= 12; return diff; }  // -2..+2 in practice
@@ -199,7 +200,7 @@ const store = { get(k,d){ try { const v = localStorage.getItem('practice.'+k); r
                 set(k,v){ try { localStorage.setItem('practice.'+k, JSON.stringify(v)); } catch(e){} } };
 let S = { instrument: store.get('instrument', null), level: store.get('level', 'beg'),
           root: store.get('root', 0), type: store.get('type', 'Major'), octaves: store.get('octaves', 1), thirds: store.get('thirds', false),
-          tempo: store.get('tempo', 60), octShift: store.get('octShift', 0), mode: store.get('mode','learn'), running:false, idx:0, notes:[], done:false, result:null };
+          tempo: store.get('tempo', 60), octShift: store.get('octShift', 0), mode: store.get('mode','learn'), hold: store.get('hold', 3), running:false, idx:0, notes:[], done:false, result:null };
 function inst(){ return INSTRUMENTS.find(i => i.name===S.instrument); }
 function level(){ return LEVELS.find(l => l.id===S.level) || LEVELS[0]; }
 const $ = id => document.getElementById(id);
@@ -290,8 +291,10 @@ function learnCardHtml(cur){
         <div class="needle" id="needle" style="left:50%;opacity:.15"></div><span class="lab" style="left:6px">flat</span><span class="lab" style="right:6px">sharp</span></div>
       <div class="hold"><i id="hold"></i></div>
       <div class="fb mute" id="fb">${S.running ? 'Listening…' : 'Press Start and play.'}</div>
+      <div style="text-align:center;margin-top:10px" class="muted">Hold each note:
+        ${[[3,'3 sec'],[5,'5 sec'],['manual','Until I press Next']].map(([v,l])=>`<button class="mode ${S.hold===v?'on':''}" onclick="S.hold=${typeof v==='string'?"'"+v+"'":v};store.set('hold',S.hold);holdStart=0;renderPractice()">${l}</button>`).join(' ')}</div>
       <div style="text-align:center;margin-top:12px">${S.running ? '<button class="btn sec" onclick="stopAll();renderPractice()">Stop</button>' : '<button class="btn" onclick="startListening()">● Start</button>'}
-        <button class="btn sec" onclick="S.idx=Math.max(0,S.idx-1);renderPractice()">◀ Back</button> <button class="btn sec" onclick="skip()">Skip ▶</button></div>`}
+        <button class="btn sec" onclick="S.idx=Math.max(0,S.idx-1);renderPractice()">◀ Back</button> <button class="btn ${S.hold==='manual'?'':'sec'}" id="nextBtn" onclick="skip()">${S.hold==='manual' ? 'Next ▶' : 'Skip ▶'}</button></div>`}
     </div>`;
 }
 function timedCardHtml(){
@@ -606,25 +609,37 @@ async function startListening(){
   S.running = true; holdStart = 0; renderPractice();
   timer = setInterval(tick, 40);
 }
+let lastGood = 0;
 function tick(){
   if (S.done || !an) return;
   const fb=$('fb'), needle=$('needle'), hold=$('hold'); if (!fb) return;
-  const f = frame(), target = S.notes[S.idx], concertTarget = target.midi + inst().t;
+  const f = frame(), target = S.notes[S.idx], concertTarget = target.midi + inst().t, now = performance.now();
+  const manual = S.hold === 'manual', holdMs = manual ? MANUAL_READY_MS : S.hold * 1000;
   const setHold = p => { if (hold) hold.style.width = Math.min(100, p*100) + '%'; };
-  if (f.midi === null){ setHold(0); holdStart = 0; needle.style.opacity=.15; fb.className='fb mute'; fb.textContent='Listening…'; return; }
-  const c = centsFromTarget(f.midi, concertTarget), W = level().cents;
+  const c = f.midi === null ? null : centsFromTarget(f.midi, concertTarget), W = level().cents;
+  const inTune = c !== null && Math.abs(c) <= W;
+  // a short wobble (or a breath-length dropout) keeps the hold going; longer than GRACE_MS starts it over
+  if (inTune){ lastGood = now; if (!holdStart) holdStart = now; }
+  else if (holdStart && now - lastGood > GRACE_MS) holdStart = 0;
+  const p = holdStart ? (now - holdStart) / holdMs : 0; setHold(p);
+  const nb = $('nextBtn'); if (nb && manual) nb.style.boxShadow = (holdStart && p >= 1) ? '0 0 0 4px #2e9e4f' : '';
+  if (c === null){ needle.style.opacity=.15; if (!holdStart){ fb.className='fb mute'; fb.textContent='Listening…'; } return; }
   needle.style.opacity = 1; needle.style.left = Math.max(2, Math.min(98, 50 + c/2)) + '%';
-  if (Math.abs(c) <= W){
-    if (!holdStart) holdStart = performance.now();
-    const p = (performance.now()-holdStart)/HOLD_MS; setHold(p);
-    fb.className='fb good'; fb.textContent = 'In tune — hold it' + (Math.abs(c)>=3 ? ` (${c>0?'+':''}${Math.round(c)}¢)` : '');
-    if (p >= 1){ S.idx++; holdStart=0; if (S.idx >= S.notes.length){ S.done=true; stopAll(); } renderPractice(); }
-  } else {
-    holdStart = 0; setHold(0);
-    if (Math.abs(c) <= 60){ fb.className='fb bad'; fb.textContent = c>0 ? `A little sharp (+${Math.round(c)}¢) — lower it` : `A little flat (${Math.round(c)}¢) — raise it`; }
-    else { fb.className='fb bad'; fb.textContent = `That sounds like ${pcName(Math.round(f.midi) - inst().t)} — looking for ${noteName(target)}`; }
-  }
+  const off = Math.abs(c)>=3 ? ` (${c>0?'+':''}${Math.round(c)}¢)` : '';
+  if (inTune){
+    fb.className='fb good';
+    if (manual) fb.textContent = p >= 1 ? `Yes, hold there${off}. Listen to your tone, then press Next (or the space bar).` : `Yes, hold there${off}`;
+    else {
+      const left = Math.ceil((holdMs - (now - holdStart)) / 1000);
+      fb.textContent = `Yes, hold there${off} … ${Math.max(1,left)}`;
+      if (p >= 1){ S.idx++; holdStart=0; if (S.idx >= S.notes.length){ S.done=true; stopAll(); } renderPractice(); }
+    }
+  } else if (Math.abs(c) <= 60){ fb.className='fb bad'; fb.textContent = c>0 ? `A little sharp (+${Math.round(c)}¢) — lower it` : `A little flat (${Math.round(c)}¢) — raise it`; }
+  else { fb.className='fb bad'; fb.textContent = `That sounds like ${pcName(Math.round(f.midi) - inst().t)} — looking for ${noteName(target)}`; }
 }
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space' && S.mode === 'learn' && S.running && !S.done && !/INPUT|SELECT|TEXTAREA|BUTTON/.test((e.target.tagName||''))){ e.preventDefault(); holdStart = 0; skip(); }
+});
 function pcName(m){ return ['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'][((m % 12) + 12) % 12]; }
 
 /* ---------- Timed modes ---------- */
