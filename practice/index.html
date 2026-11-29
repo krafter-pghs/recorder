@@ -83,7 +83,7 @@ const INSTRUMENTS = [
   {name:'Tenor Saxophone', t:-14, clef:'treble', rootOct:4, lo:58, hi:89},
   {name:'Baritone Saxophone', t:-21, clef:'treble', rootOct:4, lo:58, hi:89, low:true},
   {name:'Trumpet', t:-2, clef:'treble', rootOct:4, lo:54, hi:84},              // F♯3–C6
-  {name:'French Horn', t:-7, clef:'treble', rootOct:4, lo:54, hi:81},          // F♯3–A5
+  {name:'French Horn', t:-7, clef:'treble', rootOct:4, lo:54, hi:79},          // F♯3–G5 (single F horn chart)
   {name:'Trombone', t:0, clef:'bass', rootOct:3, lo:40, hi:70},                // E2–B♭4
   {name:'Baritone (bass clef)', t:0, clef:'bass', rootOct:3, lo:40, hi:70},    // E2–B♭4
   {name:'Baritone (treble clef)', t:-14, clef:'treble', rootOct:4, lo:54, hi:84},
@@ -200,7 +200,7 @@ const store = { get(k,d){ try { const v = localStorage.getItem('practice.'+k); r
                 set(k,v){ try { localStorage.setItem('practice.'+k, JSON.stringify(v)); } catch(e){} } };
 let S = { instrument: store.get('instrument', null), level: store.get('level', 'beg'),
           root: store.get('root', 0), type: store.get('type', 'Major'), octaves: store.get('octaves', 1), thirds: store.get('thirds', false),
-          tempo: store.get('tempo', 60), octShift: store.get('octShift', 0), mode: store.get('mode','learn'), hold: store.get('hold', 3), running:false, idx:0, notes:[], done:false, result:null };
+          tempo: store.get('tempo', 60), octShift: store.get('octShift', 0), mode: store.get('mode','learn'), hold: store.get('hold', 3), hand: store.get('hand', 'rh'), running:false, idx:0, notes:[], done:false, result:null };
 function inst(){ return INSTRUMENTS.find(i => i.name===S.instrument); }
 function level(){ return LEVELS.find(l => l.id===S.level) || LEVELS[0]; }
 const $ = id => document.getElementById(id);
@@ -321,15 +321,16 @@ function concertSpelling(n){ // display only: concert name of a written note
 }
 /* ======================= FINGERING CHARTS ======================= */
 // Instruments the teacher has approved on the proof sheet. Others show charts only with ?preview=1 in the address.
-const APPROVED = ['Trumpet','Baritone (treble clef)','Baritone (bass clef)','Trombone',   // brass approved Nov 29, 2026
-                  'Flute','B♭ Clarinet','Alto Saxophone','Tenor Saxophone','Baritone Saxophone'];   // woodwinds live for teacher testing Nov 29, 2026
+const APPROVED = INSTRUMENTS.map(i => i.name);   // all charts live Nov 29, 2026; teacher confirms in class and sends fixes   // woodwinds live for teacher testing Nov 29, 2026
 const PREVIEW = /[?&]preview=1/.test(location.search);
 // Brass: open notes (harmonic series) in the pitch the chart is read in. 7th partial is naturally flat.
 const BRASS = {
   'Trumpet':                { kind:'valves', partials:[60,67,72,76,79,84], seventh:82 },   // written
   'Baritone (treble clef)': { kind:'valves', partials:[60,67,72,76,79,84], seventh:82 },   // written, same as trumpet
   'Baritone (bass clef)':   { kind:'valves', partials:[46,53,58,62,65,70], seventh:68 },   // concert, 3 valves
-  'Trombone':               { kind:'slide',  partials:[46,53,58,62,65,70], seventh:68 }    // concert
+  'Trombone':               { kind:'slide',  partials:[46,53,58,62,65,70], seventh:68 },   // concert
+  'French Horn':            { kind:'valves', partials:[48,55,60,64,67,72,74,76,79], seventh:70, written:true },  // single F horn, written
+  'Tuba':                   { kind:'valves', partials:[34,41,46,50,53,58,60,62], seventh:56 }  // B♭ tuba, 3 valves, concert
 };
 const VALVE_LABEL = ['Open','2','1','1-2','2-3','1-3','1-2-3'];
 const VALVE_DOWN  = [[],[2],[1],[1,2],[2,3],[1,3],[1,2,3]];
@@ -449,11 +450,11 @@ const CLARINET = (function(){
   t[86] = W(1,1,'_11','11_',['RH pinky A♭/E♭ key']);
   return t;
 })();
-const WOODWIND = { 'Flute':FLUTE, 'B♭ Clarinet':CLARINET, 'Alto Saxophone':SAX, 'Tenor Saxophone':SAX, 'Baritone Saxophone':SAX };
+const WOODWIND = { 'Flute':FLUTE, 'B♭ Clarinet':CLARINET, 'Bass Clarinet':CLARINET, 'Alto Saxophone':SAX, 'Tenor Saxophone':SAX, 'Baritone Saxophone':SAX };
 function woodwindChart(name, midi){ const T = WOODWIND[name]; if (!T) return null; const e = T[midi]; return e ? Object.assign({ kind:'ww', inst:name }, e) : { out:true }; }
 function ordinal(n){ return n + (['th','st','nd','rd'][n] || 'th'); }
 function chartFor(n){ const I = inst(); if (WOODWIND[I.name]) return woodwindChart(I.name, n.midi); const B = BRASS[I.name]; if (!B) return null;
-  const readMidi = (I.name==='Trumpet' || I.name==='Baritone (treble clef)') ? n.midi : n.midi + I.t;
+  const readMidi = (I.name==='Trumpet' || I.name==='Baritone (treble clef)' || B.written) ? n.midi : n.midi + I.t;
   return brassChart(I.name, readMidi); }
 let FALT = -1;
 function valvesSVG(down){
@@ -499,7 +500,7 @@ function keyMapSVG(inst, f){
   if (M.front){
     // back of the instrument, drawn off to the side like most printed charts
     s += `<text x="34" y="14" text-anchor="middle" font-size="9.5" fill="#999">back</text>`;
-    if (inst === 'B♭ Clarinet'){
+    if (/Clarinet/.test(inst)){
       s += box(10,20,48,20,f.o,'Register');
       s += `<circle cx="34" cy="60" r="11" fill="${f.t?'#141414':'#fff'}" stroke="#141414" stroke-width="2"/><text x="34" y="86" text-anchor="middle" font-size="9.5" fill="#666">thumb</text>`;
     } else s += box(10,20,48,20,f.o,'Octave') + `<text x="34" y="54" text-anchor="middle" font-size="9.5" fill="#666">(left thumb)</text>`;
@@ -534,8 +535,153 @@ function wwSVG(f, inst){
   s += `<line x1="${x0+2*gap+29}" x2="${x0+2*gap+29}" y1="22" y2="58" stroke="#ccc" stroke-width="2" stroke-dasharray="3 3"/>`;
   return s + '</svg>';
 }
+/* ======================= KEYBOARD, MALLETS, GUITAR, BASS ======================= */
+const BLACK_PC = [1,3,6,8,10];
+// Piano scale fingerings by root pitch class: [RH ascending degrees 1-8, LH ascending degrees 1-8]
+const PIANO_MAJOR = {0:['12312345','54321321'],1:['23123412','32143213'],2:['12312345','54321321'],3:['31234123','32143213'],
+  4:['12312345','54321321'],5:['12341234','54321321'],6:['23412312','43213214'],7:['12312345','54321321'],8:['34123123','32143213'],
+  9:['12312345','54321321'],10:['41231234','32143213'],11:['12312345','43214321']};
+const PIANO_MINOR = {0:['12312345','54321321'],1:['34123123','32143213'],2:['12312345','54321321'],3:['31234123','21432132'],
+  4:['12312345','54321321'],5:['12341234','54321321'],6:['34123123','43213214'],7:['12312345','54321321'],8:['34123123','32132143'],
+  9:['12312345','54321321'],10:['21231234','21321432'],11:['12312345','43214321']};
+function pianoFingers(notes){
+  // returns [{rh, lh}] for each note, or null when the scale has no standard fingering here (blues, whole tone)
+  const type = SCALES[S.type];
+  if (S.type === 'Chromatic') return notes.map(n => { const pc = ((n.midi%12)+12)%12, black = BLACK_PC.indexOf(pc) > -1;
+    return { rh: black ? 3 : (pc===5 || pc===0 ? 2 : 1), lh: black ? 3 : (pc===4 || pc===11 ? 2 : 1) }; });
+  if (!type.letters || type.up.length !== 7) return null;
+  const tbl = (type.minor ? PIANO_MINOR : PIANO_MAJOR)[S.root]; if (!tbl) return null;
+  const rootName = (type.minor ? ROOT_MINOR : ROOT_MAJOR)[S.root], rl = LETTERS.indexOf(rootName[0]);
+  const roots = notes.filter(n => n.letter === rootName[0]).map(n => n.midi), lowR = Math.min(...roots), hiR = Math.max(...roots);
+  return notes.map(n => {
+    const deg = (LETTERS.indexOf(n.letter) - rl + 7) % 7;
+    if (deg !== 0) return { rh: +tbl[0][deg], lh: +tbl[1][deg] };
+    if (n.midi === hiR && hiR !== lowR) return { rh: +tbl[0][7], lh: +tbl[1][7] };
+    if (n.midi === lowR) return { rh: +tbl[0][0], lh: +tbl[1][0] };
+    return { rh: +tbl[0][0], lh: +tbl[1][7] };            // a tonic in the middle of a multi-octave run
+  });
+}
+function keyboardSVG(notes, cur, opts){
+  // opts: { bars:bool (mallets), above:[labels], below:[labels] } — labels indexed like notes
+  const mids = notes.map(n=>n.midi), lo = Math.min(...mids), hi = Math.max(...mids);
+  let a = lo - 1; while (BLACK_PC.indexOf(((a%12)+12)%12) > -1) a--;          // start on a white key below
+  let b = hi + 1; while (BLACK_PC.indexOf(((b%12)+12)%12) > -1) b++;
+  const whites = []; for (let m=a; m<=b; m++) if (BLACK_PC.indexOf(((m%12)+12)%12) < 0) whites.push(m);
+  const ww = opts.bars ? 24 : 26, top = 22, wh = opts.bars ? 70 : 96, bh = opts.bars ? 46 : 58, W = whites.length*ww + 8, H = top + wh + 30;
+  const xOf = m => { const pc = ((m%12)+12)%12; if (BLACK_PC.indexOf(pc) < 0) return 4 + whites.indexOf(m)*ww;
+    return 4 + whites.indexOf(m-1)*ww + ww*0.68; };
+  const inScale = new Set(mids), curM = cur ? cur.midi : null, NM = {};
+  notes.forEach(n => { if (!NM[n.midi] || n === cur) NM[n.midi] = noteName(n); });
+  // labels: show each key's label once (first occurrence)
+  const lab = (arr) => { const out = {}; if (!arr) return out; notes.forEach((n,i)=>{ if (out[n.midi] === undefined && arr[i] !== undefined) out[n.midi] = arr[i]; }); return out; };
+  const A = lab(opts.above), B = lab(opts.below);
+  if (cur && opts.above) A[curM] = opts.above[notes.indexOf(cur)];
+  if (cur && opts.below) B[curM] = opts.below[notes.indexOf(cur)];
+  let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="max-width:100%">`;
+  whites.forEach(m => { const x = xOf(m), on = inScale.has(m), c = m === curM;
+    const y = opts.bars ? top + 6 : top;
+    s += `<rect x="${x}" y="${y}" width="${ww-2}" height="${wh - (opts.bars ? 6 : 0)}" rx="${opts.bars?5:3}" fill="${c?'#b3121b':(on?'#e8e8e8':'#fff')}" stroke="#555"/>`;
+    if (on) s += `<text x="${x+ww/2-1}" y="${top+wh-8}" text-anchor="middle" font-size="10" fill="${c?'#fff':'#333'}">${NM[m]}</text>`;
+    if (A[m] !== undefined) s += `<text x="${x+ww/2-1}" y="${top-6}" text-anchor="middle" font-size="12" font-weight="${c?800:600}" fill="${c?'#b3121b':'#444'}">${A[m]}</text>`;
+    if (B[m] !== undefined) s += `<text x="${x+ww/2-1}" y="${top+wh+18}" text-anchor="middle" font-size="12" font-weight="${c?800:600}" fill="${c?'#b3121b':'#444'}">${B[m]}</text>`; });
+  for (let m=a; m<=b; m++){ if (BLACK_PC.indexOf(((m%12)+12)%12) < 0) continue; const x = xOf(m), on = inScale.has(m), c = m === curM;
+    const y = opts.bars ? top - 10 : top;
+    s += `<rect x="${x}" y="${y}" width="${ww*0.64}" height="${bh}" rx="${opts.bars?5:2}" fill="${c?'#b3121b':(on?'#6b6b6b':'#141414')}" stroke="#141414"/>`;
+    if (on) s += `<text x="${x+ww*0.32}" y="${y+bh-7}" text-anchor="middle" font-size="9" fill="#fff">${NM[m]}</text>`;
+    if (A[m] !== undefined) s += `<text x="${x+ww*0.32}" y="${y-4}" text-anchor="middle" font-size="12" font-weight="${c?800:600}" fill="${c?'#b3121b':'#444'}">${A[m]}</text>`;
+    if (B[m] !== undefined) s += `<text x="${x+ww*0.32}" y="${top+wh+18}" text-anchor="middle" font-size="12" font-weight="${c?800:600}" fill="${c?'#b3121b':'#444'}">${B[m]}</text>`; }
+  return s + '</svg>';
+}
+function pianoHtml(n){
+  const notes = S.notes, F = pianoFingers(notes), together = S.level !== 'beg', hand = S.hand || 'rh';
+  let h = `<div style="font-size:30px;font-weight:800">${noteName(n)}</div>`;
+  if (!together) h += `<div style="margin:4px 0 6px">Hands separate: ${[['rh','Right hand'],['lh','Left hand']].map(([v,l])=>`<button class="mode ${hand===v?'on':''}" onclick="S.hand='${v}';store.set('hand','${v}');refreshFinger()">${l}</button>`).join(' ')}</div>`;
+  const above = F && (together || hand==='rh') ? F.map(f=>f.rh) : null, below = F && (together || hand==='lh') ? F.map(f=>f.lh) : null;
+  h += keyboardSVG(notes, n, { above, below });
+  const f = F ? F[notes.indexOf(n)] : null;
+  if (f) h += `<div style="margin-top:4px"><b>${together ? `Right hand finger ${f.rh} · Left hand finger ${f.lh}` : (hand==='rh' ? 'Right hand finger '+f.rh : 'Left hand finger '+f.lh)}</b></div>`;
+  h += `<div class="muted" style="font-size:12px">Finger numbers: thumb = 1 … pinky = 5. ${together ? 'Right-hand numbers are above the keys, left-hand numbers below. Play the left hand one octave lower.' : (hand==='rh' ? 'Right-hand numbers are shown above the keys.' : 'Left-hand numbers are shown below the keys. Play one octave lower if that is more comfortable.')}</div>`;
+  if (!F) h += `<div class="muted" style="font-size:12px">There's no single standard fingering for this scale: pick a comfortable one and keep it the same every time.</div>`;
+  else if (S.thirds) h += `<div class="muted" style="font-size:12px">In 3rds: the numbers are the regular scale fingering for each key. Adjust where the skips feel awkward.</div>`;
+  return h;
+}
+function malletHtml(n){
+  const notes = S.notes, i = notes.indexOf(n), stick = notes.map((x,k)=> k%2 ? 'L' : 'R');
+  const roll = S.mode === 'learn';
+  let h = `<div style="font-size:30px;font-weight:800">${noteName(n)} <span style="font-size:18px;color:#b3121b">· ${roll ? 'roll it' : stick[i] + ' mallet'}</span></div>`;
+  h += keyboardSVG(notes, n, { bars:true });
+  if (roll) h += `<div style="margin-top:6px"><b>Learn mode: roll every note</b> (fast, even R L R L…) and keep it going until the bar fills. If the roll stops, the count starts over.</div>`;
+  else h += `<div style="margin-top:6px;overflow-x:auto;white-space:nowrap;font-size:13px">Sticking: ${notes.map((x,k)=>`<span style="display:inline-block;min-width:16px;text-align:center;${k===i?'background:#b3121b;color:#fff;border-radius:4px;font-weight:800':''}">${stick[k]}</span>`).join('')}</div>`;
+  h += `<div class="muted" style="font-size:12px">${roll ? 'Roll near the center of the bar, mallets slightly apart.' : 'Alternate hands, starting with the right.'} Strike the center of the bar (or the edge of an accidental bar) and let it ring.</div>`;
+  return h;
+}
+const STRINGS = { 'Guitar': { open:[52,57,62,67,71,76], names:['E','A','D','G','B','e'] },          // written pitch
+                  'Bass Guitar': { open:[40,45,50,55], names:['E','A','D','G'] } };
+function fretMap(name, notes){
+  // returns Map midi -> {s (string index, 0 = lowest), f (fret)}
+  const T = STRINGS[name], uniq = [...new Set(notes.map(n=>n.midi))].sort((a,b)=>a-b), out = new Map(), last = T.open.length - 1;
+  const fretsOf = m => T.open.map((o,s)=>({ s, f:m-o })).filter(x => x.f >= 0 && x.f <= 17);
+  if (S.level === 'beg'){                                  // open position: lowest fret wins, open strings preferred
+    uniq.forEach(m => { const c = fretsOf(m); if (!c.length) return; c.sort((x,y)=> x.f - y.f || y.s - x.s);
+      const firstPos = c.filter(x => x.f <= 4); out.set(m, (firstPos[0] || c[0])); });
+    return out;
+  }
+  // movable: root on the lowest string it fits (fret 1–12); one 5-fret window, shifting only when a note won't fit
+  const root = notes[0].midi;
+  let rc = fretsOf(root).filter(x => x.f >= 1 && x.f <= 12).sort((x,y)=> x.s - y.s)[0] || fretsOf(root)[0] || { s:0, f:1 };
+  let p = Math.max(1, rc.f - 1);
+  const below = uniq.filter(m => m < root).reverse(), above = uniq.filter(m => m >= root);
+  const place = (m, dir) => {
+    let c = fretsOf(m).filter(x => x.f >= p && x.f <= p+4);
+    if (c.length){ c.sort((x,y)=> x.s - y.s); return c[0]; }
+    // shift: going up, slide on the top string; going down, slide on the bottom string
+    c = fretsOf(m).filter(x => dir > 0 ? x.s === last : x.s === 0);
+    if (!c.length) c = fretsOf(m).sort((x,y)=> x.f - y.f);
+    const pick = c[0]; if (!pick) return null; p = dir > 0 ? Math.max(1, pick.f - 3) : Math.max(0, pick.f - 1); return pick;
+  };
+  above.forEach(m => { const q = place(m, +1); if (q) out.set(m, q); });
+  p = Math.max(1, rc.f - 1);
+  below.forEach(m => { const q = place(m, -1); if (q) out.set(m, q); });
+  return out;
+}
+function frets0(map){ return map.size ? [] : [0]; }
+function fretboardSVG(name, notes, cur, map){
+  const T = STRINGS[name], ns = T.open.length, frets = notes.filter(n => map.get(n.midi)).map(n => map.get(n.midi).f).concat(frets0(map));
+  const fMin = Math.max(0, Math.min(...frets) - (Math.min(...frets) > 0 ? 1 : 0)), fMax = Math.max(...frets, fMin + 4) + 1;
+  const fw = 38, sh = 20, x0 = 46, y0 = 16, W = x0 + (fMax - fMin) * fw + 10, H = y0 + (ns-1)*sh + 34;
+  const yOf = s => y0 + (ns-1-s)*sh, xOf = f => f === 0 ? x0 - 14 : x0 + (f - fMin - 0.5) * fw;
+  let s = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="max-width:100%">`;
+  for (let f=fMin; f<=fMax; f++){ const x = x0 + (f-fMin)*fw; s += `<line x1="${x}" x2="${x}" y1="${y0}" y2="${yOf(0)}" stroke="${f===0?'#141414':'#aaa'}" stroke-width="${f===0?5:1.5}"/>`;
+    if (f > fMin || f === 0) {} }
+  for (let f=Math.max(1,fMin+1); f<=fMax; f++) if ([3,5,7,9,12,15].indexOf(f) > -1 || f === fMin+1) s += `<text x="${x0+(f-fMin-0.5)*fw}" y="${H-4}" text-anchor="middle" font-size="10" fill="#888">${f}</text>`;
+  for (let st=0; st<ns; st++){ s += `<line x1="${x0}" x2="${W-10}" y1="${yOf(st)}" y2="${yOf(st)}" stroke="#666" stroke-width="${1+ (ns-1-st)*0}"/><text x="6" y="${yOf(st)+4}" font-size="11" font-weight="700" fill="#666">${T.names[st]}</text>`; }
+  const seen = new Set();
+  notes.forEach(n => { const p = map.get(n.midi); if (!p || seen.has(n.midi)) return; seen.add(n.midi); const c = cur && n.midi === cur.midi;
+    s += `<circle cx="${xOf(p.f)}" cy="${yOf(p.s)}" r="9" fill="${c?'#b3121b':(p.f===0?'#fff':'#e4e4e4')}" stroke="${c?'#b3121b':'#555'}" stroke-width="1.5"/><text x="${xOf(p.f)}" y="${yOf(p.s)+3.5}" text-anchor="middle" font-size="9" font-weight="700" fill="${c?'#fff':'#333'}">${noteName(n)}</text>`; });
+  return s + '</svg>';
+}
+function tabHtml(name, notes, cur, map){
+  const T = STRINGS[name], ns = T.open.length, ci = notes.indexOf(cur);
+  let rows = '';
+  for (let st=ns-1; st>=0; st--){
+    rows += `<div style="white-space:nowrap"><span style="display:inline-block;width:14px;font-weight:700">${T.names[st]}</span>|` + notes.map((n,i)=>{ const p = map.get(n.midi);
+      const v = p && p.s === st ? String(p.f) : '';
+      return `<span style="display:inline-block;width:20px;text-align:center;${v && i===ci ? 'background:#b3121b;color:#fff;border-radius:4px;font-weight:800' : ''}">${v || '–'}</span>`; }).join('') + '|</div>';
+  }
+  return `<div style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;overflow-x:auto;margin-top:6px;color:#333;line-height:1.35">${rows}</div>`;
+}
+function stringsHtml(n){
+  const I = inst(), notes = S.notes, map = fretMap(I.name, notes), p = map.get(n.midi);
+  let h = `<div style="font-size:30px;font-weight:800">${noteName(n)}${p ? ` <span style="font-size:18px;color:#b3121b">· ${STRINGS[I.name].names[p.s]} string, ${p.f === 0 ? 'open' : 'fret ' + p.f}</span>` : ''}</div>`;
+  h += fretboardSVG(I.name, notes, n, map) + tabHtml(I.name, notes, n, map);
+  h += `<div class="muted" style="font-size:12px">${S.level === 'beg' ? 'Open position: use open strings and the first four frets (one finger per fret).' : 'Movable pattern: keep your hand in one position, one finger per fret. Move the same shape up or down to play this scale in another key.'} Tab: the lines are strings (high string on top), the numbers are frets.</div>`;
+  return h;
+}
+const SPECIAL_DIAGRAM = { 'Piano / Keys':pianoHtml, 'Mallet Percussion':malletHtml, 'Guitar':stringsHtml, 'Bass Guitar':stringsHtml };
 function fingeringHtml(n){
   const I = inst(), approved = APPROVED.indexOf(I.name) > -1;
+  if (SPECIAL_DIAGRAM[I.name]){ if (!approved && !PREVIEW) return `<div class="finger"><b>${noteName(n)}</b><br>This chart is being checked by your teacher and will appear here soon.</div>`;
+    return (!approved ? '<div class="msg bad" style="margin-bottom:8px">Teacher preview: not yet approved for students.</div>' : '') + SPECIAL_DIAGRAM[I.name](n); }
   const c = (approved || PREVIEW) ? chartFor(n) : null;
   if (!c) return `<div class="finger"><b>${noteName(n)}</b><br>${(BRASS[I.name] || WOODWIND[I.name]) ? 'This chart is being checked by your teacher and will appear here soon.' : 'Fingering charts for this instrument are coming soon.'}</div>`;
   if (c.out) return `<div class="finger"><b>${noteName(n)}</b><br>Outside the usual range for this chart.</div>`;
@@ -610,6 +756,7 @@ async function startListening(){
   timer = setInterval(tick, 40);
 }
 let lastGood = 0;
+const DECAY = ['Piano / Keys','Guitar','Bass Guitar'];   // mallets are NOT here: in Learn mode they must roll, so silence resets the count   // notes fade: silence after a good note keeps the count
 function tick(){
   if (S.done || !an) return;
   const fb=$('fb'), needle=$('needle'), hold=$('hold'); if (!fb) return;
@@ -620,7 +767,7 @@ function tick(){
   const inTune = c !== null && Math.abs(c) <= W;
   // a short wobble (or a breath-length dropout) keeps the hold going; longer than GRACE_MS starts it over
   if (inTune){ lastGood = now; if (!holdStart) holdStart = now; }
-  else if (holdStart && now - lastGood > GRACE_MS) holdStart = 0;
+  else if (holdStart && now - lastGood > GRACE_MS && !(c === null && DECAY.indexOf(inst().name) > -1)) holdStart = 0;
   const p = holdStart ? (now - holdStart) / holdMs : 0; setHold(p);
   const nb = $('nextBtn'); if (nb && manual) nb.style.boxShadow = (holdStart && p >= 1) ? '0 0 0 4px #2e9e4f' : '';
   if (c === null){ needle.style.opacity=.15; if (!holdStart){ fb.className='fb mute'; fb.textContent='Listening…'; } return; }
@@ -628,10 +775,11 @@ function tick(){
   const off = Math.abs(c)>=3 ? ` (${c>0?'+':''}${Math.round(c)}¢)` : '';
   if (inTune){
     fb.className='fb good';
-    if (manual) fb.textContent = p >= 1 ? `Yes, hold there${off}. Listen to your tone, then press Next (or the space bar).` : `Yes, hold there${off}`;
+    const hw = inst().name==='Mallet Percussion' ? 'keep rolling' : 'hold there';
+    if (manual) fb.textContent = p >= 1 ? `Yes, ${hw}${off}. Listen to your tone, then press Next (or the space bar).` : `Yes, ${hw}${off}`;
     else {
       const left = Math.ceil((holdMs - (now - holdStart)) / 1000);
-      fb.textContent = `Yes, hold there${off} … ${Math.max(1,left)}`;
+      fb.textContent = (inst().name==='Mallet Percussion' ? `Yes, keep rolling${off} … ` : `Yes, hold there${off} … `) + Math.max(1,left);
       if (p >= 1){ S.idx++; holdStart=0; if (S.idx >= S.notes.length){ S.done=true; stopAll(); } renderPractice(); }
     }
   } else if (Math.abs(c) <= 60){ fb.className='fb bad'; fb.textContent = c>0 ? `A little sharp (+${Math.round(c)}¢) — lower it` : `A little flat (${Math.round(c)}¢) — raise it`; }
