@@ -42,7 +42,9 @@
   .meter .lab { position:absolute; bottom:2px; font-size:11px; color:var(--mute); }
   .hold { height:8px; background:#eee; border-radius:4px; margin-top:8px; overflow:hidden; } .hold i { display:block; height:100%; width:0; background:var(--ok); }
   .fb { font-size:18px; font-weight:650; margin-top:10px; min-height:26px; text-align:center; }
-  .fb.good { color:var(--ok); } .fb.bad { color:var(--red); } .fb.mute { color:var(--mute); font-weight:500; }
+  .fb.good { color:var(--ok); }
+  .readout { display:flex; justify-content:center; gap:18px; margin-top:4px; min-height:22px; font-size:15px; color:var(--mute); font-variant-numeric:tabular-nums; }
+  .readout b { display:inline-block; min-width:64px; text-align:center; color:#141414; } .fb.bad { color:var(--red); } .fb.mute { color:var(--mute); font-weight:500; }
   .finger { border:1px dashed #ccc; border-radius:8px; padding:12px; color:var(--mute); font-size:14px; }
   .done { background:var(--ok-soft); border-color:#a8d5b5; }
   .msg { padding:10px 12px; border-radius:8px; font-size:14px; } .msg.bad { background:var(--red-soft); color:#7a0c12; }
@@ -291,6 +293,7 @@ function learnCardHtml(cur){
         <div class="needle" id="needle" style="left:50%;opacity:.15"></div><span class="lab" style="left:6px">flat</span><span class="lab" style="right:6px">sharp</span></div>
       <div class="hold"><i id="hold"></i></div>
       <div class="fb mute" id="fb">${S.running ? 'Listening…' : 'Press Start and play.'}</div>
+      <div class="readout"><span>Tuning <b id="cents">—</b></span><span id="cdwrap">Hold <b id="cdown">—</b></span></div>
       <div style="text-align:center;margin-top:10px" class="muted">Hold each note:
         ${[[3,'3 sec'],[5,'5 sec'],['manual','Until I press Next']].map(([v,l])=>`<button class="mode ${S.hold===v?'on':''}" onclick="S.hold=${typeof v==='string'?"'"+v+"'":v};store.set('hold',S.hold);holdStart=0;renderPractice()">${l}</button>`).join(' ')}</div>
       <div style="text-align:center;margin-top:12px">${S.running ? '<button class="btn sec" onclick="stopAll();renderPractice()">Stop</button>' : '<button class="btn" onclick="startListening()">● Start</button>'}
@@ -770,19 +773,22 @@ function tick(){
   else if (holdStart && now - lastGood > GRACE_MS && !(c === null && DECAY.indexOf(inst().name) > -1)) holdStart = 0;
   const p = holdStart ? (now - holdStart) / holdMs : 0; setHold(p);
   const nb = $('nextBtn'); if (nb && manual) nb.style.boxShadow = (holdStart && p >= 1) ? '0 0 0 4px #2e9e4f' : '';
-  if (c === null){ needle.style.opacity=.15; if (!holdStart){ fb.className='fb mute'; fb.textContent='Listening…'; } return; }
+  const setRead = (cv, cd) => { const a=$('cents'), b=$('cdown'); if (a) a.textContent = cv; if (b) b.textContent = cd; };
+  const holdTxt = holdStart ? (manual ? (p >= 1 ? 'ready ✓' : '…') : Math.max(0, (holdMs - (now - holdStart))/1000).toFixed(1) + ' s') : '—';
+  if (c === null){ setRead('—', holdTxt); needle.style.opacity=.15; if (!holdStart){ fb.className='fb mute'; fb.textContent='Listening…'; } return; }
   needle.style.opacity = 1; needle.style.left = Math.max(2, Math.min(98, 50 + c/2)) + '%';
-  const off = Math.abs(c)>=3 ? ` (${c>0?'+':''}${Math.round(c)}¢)` : '';
+  const rc = Math.round(c), off = '';
+  setRead(Math.abs(rc) < 3 ? '0¢ ✓' : (rc > 0 ? '+' : '−') + Math.abs(rc) + '¢', holdTxt);
   if (inTune){
     fb.className='fb good';
     const hw = inst().name==='Mallet Percussion' ? 'keep rolling' : 'hold there';
     if (manual) fb.textContent = p >= 1 ? `Yes, ${hw}${off}. Listen to your tone, then press Next (or the space bar).` : `Yes, ${hw}${off}`;
     else {
       const left = Math.ceil((holdMs - (now - holdStart)) / 1000);
-      fb.textContent = (inst().name==='Mallet Percussion' ? `Yes, keep rolling${off} … ` : `Yes, hold there${off} … `) + Math.max(1,left);
+      fb.textContent = inst().name==='Mallet Percussion' ? 'Yes, keep rolling' : 'Yes, hold there';
       if (p >= 1){ S.idx++; holdStart=0; if (S.idx >= S.notes.length){ S.done=true; stopAll(); } renderPractice(); }
     }
-  } else if (Math.abs(c) <= 60){ fb.className='fb bad'; fb.textContent = c>0 ? `A little sharp (+${Math.round(c)}¢) — lower it` : `A little flat (${Math.round(c)}¢) — raise it`; }
+  } else if (Math.abs(c) <= 60){ fb.className='fb bad'; fb.textContent = c>0 ? 'A little sharp — lower it' : 'A little flat — raise it'; }
   else { fb.className='fb bad'; fb.textContent = `That sounds like ${pcName(Math.round(f.midi) - inst().t)} — looking for ${noteName(target)}`; }
 }
 document.addEventListener('keydown', e => {
