@@ -199,7 +199,7 @@ const store = { get(k,d){ try { const v = localStorage.getItem('practice.'+k); r
                 set(k,v){ try { localStorage.setItem('practice.'+k, JSON.stringify(v)); } catch(e){} } };
 let S = { instrument: store.get('instrument', null), level: store.get('level', 'beg'),
           root: store.get('root', 0), type: store.get('type', 'Major'), octaves: store.get('octaves', 1), thirds: store.get('thirds', false),
-          tempo: store.get('tempo', 60), mode: store.get('mode','learn'), running:false, idx:0, notes:[], done:false, result:null };
+          tempo: store.get('tempo', 60), octShift: store.get('octShift', 0), mode: store.get('mode','learn'), running:false, idx:0, notes:[], done:false, result:null };
 function inst(){ return INSTRUMENTS.find(i => i.name===S.instrument); }
 function level(){ return LEVELS.find(l => l.id===S.level) || LEVELS[0]; }
 const $ = id => document.getElementById(id);
@@ -223,22 +223,30 @@ function renderSetup(){
 function saveSetup(){ const v = $('si').value; if (!v){ alertMsg('Choose your instrument.'); return; } S.instrument=v; store.set('instrument',v); store.set('level',S.level); render(); }
 function alertMsg(m){ const c=document.querySelector('.card'); if(c) c.insertAdjacentHTML('afterbegin',`<div class="msg bad" style="margin-bottom:10px">${m}</div>`); }
 
-function setOpt(k,v){ S[k]=v; store.set(k,v); stopAll(); S.idx=0; S.done=false; S.result=null; renderPractice(); }
+function setOpt(k,v){ S[k]=v; store.set(k,v); if (['root','type','octaves','thirds'].indexOf(k)>-1){ S.octShift = 0; store.set('octShift',0); } stopAll(); S.idx=0; S.done=false; S.result=null; renderPractice(); }
 const MODES = [ {id:'learn', name:'1 · Learn (no tempo)'}, {id:'whole', name:'2 · Whole notes'}, {id:'half', name:'3 · Half notes'}, {id:'qe', name:'4 · Quarter-eighth'} ];
 const PRACTICE_TEMPOS = [60,75,90,105,120,135,150,165,180,195,210,225,240,255];
-function currentNotes(){
-  // choose the octave that keeps the scale closest to the middle of the staff, staying inside the instrument's range
-  const I = inst(), mid = I.clef==='treble' ? 71 : 50, rng = {lo:I.lo, hi:I.hi}, th = S.thirds && S.octaves!=='ext';
-  let best = null, bestScore = 1e9;
-  [I.rootOct, I.rootOct-1, I.rootOct+1].forEach(function(o){
-    const ns = buildScale(S.root, S.type, S.octaves==='ext' ? 1 : S.octaves, th, o, rng);
+// All octaves of this scale that fit the instrument's range, lowest first
+function octaveChoices(){
+  const I = inst(), th = S.thirds && S.octaves!=='ext', rng = {lo:I.lo, hi:I.hi}, out = [];
+  if (S.octaves === 'ext') return out;
+  for (let o = I.rootOct - 4; o <= I.rootOct + 3; o++){
+    const ns = buildScale(S.root, S.type, S.octaves, th, o, rng);
     const lo = Math.min(...ns.map(n=>n.midi)), hi = Math.max(...ns.map(n=>n.midi));
-    const fits = lo >= I.lo && hi <= I.hi, avg = ns.reduce((a,n)=>a+n.midi,0)/ns.length;
-    const score = Math.abs(avg - mid) + (fits ? 0 : 1000) + (o===I.rootOct ? 0 : 0.5);
-    if (score < bestScore){ bestScore = score; best = o; }
-  });
-  return buildScale(S.root, S.type, S.octaves, th, best, rng);
+    if (lo >= I.lo && hi <= I.hi) out.push(o);
+  }
+  return out;
 }
+function currentNotes(){
+  // Default: the LOWEST octave that fits (the first octave students learn). ▲/▼ moves through the others.
+  const I = inst(), th = S.thirds && S.octaves!=='ext', rng = {lo:I.lo, hi:I.hi};
+  if (S.octaves === 'ext'){ let o = I.rootOct - 4; while (12*(o+1) + S.root < I.lo) o++; return buildScale(S.root, S.type, 'ext', false, o, rng); }
+  const ch = octaveChoices();
+  if (!ch.length){ let o = I.rootOct - 4; while (12*(o+1) + S.root < I.lo) o++; return buildScale(S.root, S.type, S.octaves, th, o, rng); }
+  S.octShift = Math.max(0, Math.min(ch.length - 1, S.octShift || 0));
+  return buildScale(S.root, S.type, S.octaves, th, ch[S.octShift], rng);
+}
+function shiftOctave(d){ S.octShift = (S.octShift || 0) + d; store.set('octShift', S.octShift); stopAll(); S.idx = 0; S.done = false; S.result = null; renderPractice(); }
 function renderPractice(){
   FALT = -1;
   const I = inst();
@@ -253,6 +261,10 @@ function renderPractice(){
     <label class="f">Scale<select onchange="setOpt('type',this.value)">${Object.keys(SCALES).map(t=>opt(t,t,t===S.type)).join('')}</select></label>
     <label class="f">Range<select onchange="setOpt('octaves',this.value==='ext'?'ext':+this.value)">${opt(1,'1 octave',S.octaves===1)}${opt(2,'2 octaves',S.octaves===2)}${opt('ext','Extended (full range)',S.octaves==='ext')}</select></label>
     <label class="chk" title="${S.octaves==='ext'?'Not available with Extended range':''}"><input type="checkbox" ${S.thirds&&S.octaves!=='ext'?'checked':''} ${S.octaves==='ext'?'disabled':''} onchange="setOpt('thirds',this.checked)"> In 3rds</label>
+    ${S.octaves!=='ext' ? (function(){ const ch = octaveChoices(), k = Math.min(S.octShift||0, Math.max(0,ch.length-1));
+      return `<div class="f" style="gap:4px"><span style="font-size:12px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.03em">Octave</span><div style="display:flex;gap:6px">
+        <button class="btn sec" style="padding:7px 10px" ${k<=0?'disabled':''} onclick="shiftOctave(-1)">▼ Lower</button>
+        <button class="btn sec" style="padding:7px 10px" ${k>=ch.length-1?'disabled':''} onclick="shiftOctave(1)">▲ Higher</button></div></div>`; })() : ''}
     <label class="f">Level<select onchange="S.level=this.value;store.set('level',S.level);render()">${LEVELS.map(l=>opt(l.id,l.name+' (±'+l.cents+'¢)',l.id===S.level)).join('')}</select></label>
   </div>
   <p class="muted" style="margin:10px 0 0">${name} ${S.type}${I.t ? ` · sounds as concert ${concertName}` : ''} · ${octLabel}${S.thirds&&S.octaves!=='ext'?' · in 3rds':''} · ${S.notes.length} notes</p></div>
@@ -306,7 +318,8 @@ function concertSpelling(n){ // display only: concert name of a written note
 }
 /* ======================= FINGERING CHARTS ======================= */
 // Instruments the teacher has approved on the proof sheet. Others show charts only with ?preview=1 in the address.
-const APPROVED = ['Trumpet','Baritone (treble clef)','Baritone (bass clef)','Trombone'];   // approved Nov 29, 2026
+const APPROVED = ['Trumpet','Baritone (treble clef)','Baritone (bass clef)','Trombone',   // brass approved Nov 29, 2026
+                  'Flute','B♭ Clarinet','Alto Saxophone','Tenor Saxophone','Baritone Saxophone'];   // woodwinds live for teacher testing Nov 29, 2026
 const PREVIEW = /[?&]preview=1/.test(location.search);
 // Brass: open notes (harmonic series) in the pitch the chart is read in. 7th partial is naturally flat.
 const BRASS = {
@@ -335,8 +348,108 @@ function brassChart(name, midi){
   opts.filter(o => o.seventh && o.v+1 !== main.v+1).forEach(o => alts.push({ label:'♯'+(o.v+1), pos:o.v+1, raised:true, tip:'Slightly raised: bring the slide in a little from '+ordinal(o.v+1)+' (this note is naturally flat here).' }));
   return { kind:'slide', main:{ label:String(main.v+1), pos:main.v+1 }, alts, tip:'' };
 }
+/* ---------- Woodwinds (written pitch). t = thumb (flute B key / clarinet thumb hole), o = octave/register key.
+   lh/rh = holes top to bottom, '1' closed, '_' open. ⚠ unsure:true = flagged on the proof sheet. ---------- */
+function W(t, o, lh, rh, keys, extra){ return Object.assign({ t:!!t, o:!!o, lh, rh, keys: keys||[] }, extra||{}); }
+const ALT_TIPS = {
+  bis:  'Bis B♭: roll your left first finger onto the small key just below it. Best in keys with B♭ (F, B♭, E♭) when no B natural is nearby.',
+  side: 'Side B♭: B fingering plus the right-hand side key. Best for chromatic passages and going between B♭ and B.',
+  oneone: '1 and 1: left first finger + right first finger. Good in flat keys when the Bis would be awkward.',
+  sideC: 'Side C: B fingering plus the right-hand side C key. Smoother for B–C trills and chromatic runs.',
+  pinky: 'Pinky choice: never slide one pinky between two keys. If the next note uses this pinky, take this note with the other hand\'s pinky.',
+  thumbBb: 'Thumb B♭: thumb on the B♭ side of the thumb key. Easiest in flat keys; switch to 1 and 1 when a B natural is next to it.'
+};
+const SAX = (function(){
+  const t = {};
+  const lo = (m, lh, rh, keys, extra) => { t[m] = W(0,0,lh,rh,keys,extra); t[m+12] = W(0,1,lh,rh,keys,extra ? JSON.parse(JSON.stringify(extra)) : undefined); };
+  t[58] = W(0,0,'111','111',['LH pinky low B♭']);
+  t[59] = W(0,0,'111','111',['LH pinky low B']);
+  t[60] = W(0,0,'111','111',['RH pinky low C']);
+  t[61] = W(0,0,'111','111',['LH pinky low C♯']);
+  lo(62,'111','111');
+  lo(63,'111','111',['RH pinky E♭']);
+  lo(64,'111','11_'); lo(65,'111','1__'); lo(66,'111','_1_'); lo(67,'111','___');
+  lo(68,'111','___',['LH pinky G♯']); lo(69,'11_','___');
+  lo(70,'1__','___',['Bis key'],{ label:'Bis', tip:ALT_TIPS.bis, alts:[ W(0,0,'1__','___',['RH side B♭ key'],{label:'Side B♭',tip:ALT_TIPS.side}), W(0,0,'1__','1__',[],{label:'1 and 1',tip:ALT_TIPS.oneone}) ] });
+  lo(71,'1__','___');
+  lo(72,'_1_','___',[],{ alts:[ W(0,0,'1__','___',['RH side C key'],{label:'Side C',tip:ALT_TIPS.sideC}) ] });
+  lo(73,'___','___',[],{ tip:'Can sound thin and sharp: keep the air fast and the throat open.' });
+  [82,84].forEach(m => (t[m].alts||[]).forEach(a => a.o = true));
+  t[86] = W(0,1,'___','___',['Palm D key']);
+  t[87] = W(0,1,'___','___',['Palm D key','Palm E♭ key']);
+  t[88] = W(0,1,'___','___',['Palm D key','Palm E♭ key','RH side high E key']);
+  t[89] = W(0,1,'___','___',['Palm D key','Palm E♭ key','Palm F key','RH side high E key']);
+  return t;
+})();
+const FLUTE = (function(){
+  const t = {}, E = 'RH pinky E♭ key';
+  t[60] = W(1,0,'111','111',['RH pinky low C key']);
+  t[61] = W(1,0,'111','111',['RH pinky low C♯ key']);
+  t[62] = W(1,0,'111','111',[],{ tip:'No pinky: the E♭ key stays up for low D.' });
+  const two = (m, th, lh, rh, keys, extra) => { t[m] = W(th,0,lh,rh,keys,extra); t[m+12] = W(th,0,lh,rh,keys,extra ? JSON.parse(JSON.stringify(extra)) : undefined); };
+  t[63] = W(1,0,'111','111',[E]);
+  two(64,1,'111','11_',[E]); two(65,1,'111','1__',[E]);
+  two(66,1,'111','__1',[E],{ alts:[ W(1,0,'111','_1_',[E],{label:'Middle-finger F♯',tip:'Middle finger instead of ring finger: handy in fast passages; check that it\'s in tune.'}) ] });
+  two(67,1,'111','___',[E]); two(68,1,'111','___',['LH pinky G♯ key',E]); two(69,1,'11_','___',[E]);
+  two(70,1,'1__','___',[E],{ tb:true, label:'Thumb B♭', tip:ALT_TIPS.thumbBb, alts:[ W(1,0,'1__','1__',[E],{label:'1 and 1',tip:'1 and 1: left first finger + right first finger. Use it when a B natural or F♯ is right next to the B♭.'}) ] });
+  two(71,1,'1__','___',[E]);
+  two(72,0,'1__','___',[E],{ tip:'Thumb off.' });
+  two(73,0,'___','___',[E],{ tip:'Only the pinky E♭ key: everything else up. Can sound thin.' });
+  t[74] = W(1,0,'_11','111',[],{ tip:'Left first finger up. Pinky E♭ key up for this D.' });
+  t[75] = W(1,0,'_11','111',[E]);
+  t[86] = W(1,0,'11_','___',[E],{ unsure:true });
+  t[87] = W(1,0,'111','111',['LH pinky G♯ key',E]);
+  t[88] = W(1,0,'11_','_1_',[E],{ unsure:true });
+  t[89] = W(1,0,'1_1','1__',[E]);
+  t[90] = W(1,0,'1_1','__1',[E]);
+  t[91] = W(1,0,'_11','___',[E],{ unsure:true });
+  t[92] = W(0,0,'_11','___',['LH pinky G♯ key',E],{ tip:'Thumb off.' });
+  t[93] = W(1,0,'_1_','1__',[E]);
+  return t;
+})();
+const CLARINET = (function(){
+  const t = {};
+  t[52] = W(1,0,'111','111',['LH pinky E/B key'],{ alts:[ W(1,0,'111','111',['RH pinky E/B key'],{label:'Right pinky',tip:ALT_TIPS.pinky}) ] });
+  t[53] = W(1,0,'111','111',['RH pinky F/C key'],{ alts:[ W(1,0,'111','111',['LH pinky F/C key'],{label:'Left pinky',tip:ALT_TIPS.pinky}) ] });
+  t[54] = W(1,0,'111','111',['LH pinky F♯/C♯ key']);
+  t[55] = W(1,0,'111','111');
+  t[56] = W(1,0,'111','111',['RH pinky A♭/E♭ key']);
+  t[57] = W(1,0,'111','11_');
+  t[58] = W(1,0,'111','1__');
+  t[59] = W(1,0,'111','___',['B/F♯ sliver key'],{ alts:[ W(1,0,'111','_1_',[],{label:'Right middle finger',tip:'Chromatic fingering: use it next to B♭/F to avoid swapping fingers.'}) ] });
+  t[60] = W(1,0,'111','___');
+  t[61] = W(1,0,'111','___',['LH pinky C♯/G♯ key']);
+  t[62] = W(1,0,'11_','___');
+  t[63] = W(1,0,'1__','___',['E♭/B♭ sliver key'],{ alts:[ W(1,0,'11_','___',['RH bottom side key'],{label:'Side key',tip:'Side-key E♭: smoother next to D or E.'}) ] });
+  t[64] = W(1,0,'1__','___');
+  t[65] = W(1,0,'___','___',[],{ tip:'Thumb only.' });
+  t[66] = W(0,0,'1__','___',[],{ tip:'Thumb off.' });
+  t[67] = W(0,0,'___','___',[],{ tip:'Open G: nothing down.' });
+  t[68] = W(0,0,'___','___',['Throat G♯ key'],{ tip:'Throat tones run sharp: keep the voicing low and relaxed.' });
+  t[69] = W(0,0,'___','___',['Throat A key'],{ tip:'Throat tones run sharp: keep the voicing low and relaxed.' });
+  t[70] = W(0,1,'___','___',['Throat A key'],{ alts:[ W(0,0,'___','___',['Throat A key','RH side trill key 2'],{label:'Side key',tip:'For A–B♭ trills: keep the A key down and trill the side key.'}) ] });
+  t[71] = W(1,1,'111','111',['LH pinky E/B key'],{ alts:[ W(1,1,'111','111',['RH pinky E/B key'],{label:'Right pinky',tip:ALT_TIPS.pinky}) ] });
+  t[72] = W(1,1,'111','111',['RH pinky F/C key'],{ alts:[ W(1,1,'111','111',['LH pinky F/C key'],{label:'Left pinky',tip:ALT_TIPS.pinky}) ] });
+  t[73] = W(1,1,'111','111',['LH pinky F♯/C♯ key']);
+  t[74] = W(1,1,'111','111');
+  t[75] = W(1,1,'111','111',['RH pinky A♭/E♭ key']);
+  t[76] = W(1,1,'111','11_');
+  t[77] = W(1,1,'111','1__');
+  t[78] = W(1,1,'111','___',['B/F♯ sliver key'],{ alts:[ W(1,1,'111','_1_',[],{label:'Right middle finger',tip:'Chromatic fingering: use it next to F to avoid swapping fingers.'}) ] });
+  t[79] = W(1,1,'111','___');
+  t[80] = W(1,1,'111','___',['LH pinky C♯/G♯ key']);
+  t[81] = W(1,1,'11_','___');
+  t[82] = W(1,1,'1__','___',['E♭/B♭ sliver key']);
+  t[83] = W(1,1,'1__','___');
+  t[84] = W(1,1,'___','___',[],{ tip:'Thumb and register key only.' });
+  t[85] = W(1,1,'_11','111',['LH pinky E/B key']);
+  t[86] = W(1,1,'_11','11_',['RH pinky A♭/E♭ key']);
+  return t;
+})();
+const WOODWIND = { 'Flute':FLUTE, 'B♭ Clarinet':CLARINET, 'Alto Saxophone':SAX, 'Tenor Saxophone':SAX, 'Baritone Saxophone':SAX };
+function woodwindChart(name, midi){ const T = WOODWIND[name]; if (!T) return null; const e = T[midi]; return e ? Object.assign({ kind:'ww', inst:name }, e) : { out:true }; }
 function ordinal(n){ return n + (['th','st','nd','rd'][n] || 'th'); }
-function chartFor(n){ const I = inst(), B = BRASS[I.name]; if (!B) return null;
+function chartFor(n){ const I = inst(); if (WOODWIND[I.name]) return woodwindChart(I.name, n.midi); const B = BRASS[I.name]; if (!B) return null;
   const readMidi = (I.name==='Trumpet' || I.name==='Baritone (treble clef)') ? n.midi : n.midi + I.t;
   return brassChart(I.name, readMidi); }
 let FALT = -1;
@@ -352,11 +465,30 @@ function slideSVG(pos, raised){
     ${raised ? `<text x="${x0+(pos-1)*w - 26}" y="58" font-size="11" fill="#b3121b">◀ slightly in</text>` : ''}
     <text x="${x0}" y="58" font-size="10" fill="#999">closed</text><text x="${x0+6*w-24}" y="58" font-size="10" fill="#999">out</text></svg>`;
 }
+function wwSVG(f, inst){
+  const sax = /Saxophone/.test(inst), oLabel = inst==='B♭ Clarinet' ? 'Register' : (sax ? 'Octave' : '');
+  const holes = (f.lh+f.rh).split(''), x0 = 92, gap = 36;
+  let s = `<svg width="380" height="80" viewBox="0 0 380 80">`;
+  if (oLabel) s += `<rect x="4" y="6" width="58" height="22" rx="6" fill="${f.o?'#141414':'#fff'}" stroke="#141414" stroke-width="2"/><text x="33" y="21" text-anchor="middle" font-size="11" font-weight="700" fill="${f.o?'#fff':'#141414'}">${oLabel}</text>`;
+  if (inst === 'Flute'){
+    const bOn = f.t && !f.tb, bbOn = !!f.tb;
+    s += `<text x="34" y="14" text-anchor="middle" font-size="10" fill="#666">thumb</text>`
+       + `<rect x="6" y="22" width="28" height="34" rx="9" fill="${bOn?'#141414':'#fff'}" stroke="#141414" stroke-width="2"/><text x="20" y="44" text-anchor="middle" font-size="13" font-weight="700" fill="${bOn?'#fff':'#141414'}">B</text>`
+       + `<rect x="36" y="26" width="26" height="26" rx="8" fill="${bbOn?'#141414':'#fff'}" stroke="#141414" stroke-width="2"/><text x="49" y="44" text-anchor="middle" font-size="12" font-weight="700" fill="${bbOn?'#fff':'#141414'}">B♭</text>`
+       + `<text x="34" y="70" text-anchor="middle" font-size="9.5" fill="#666">${bbOn ? 'B♭ lever' : (bOn ? 'B key' : 'thumb off')}</text>`;
+  } else if (!sax) s += `<circle cx="33" cy="${oLabel?52:40}" r="12" fill="${f.t?'#141414':'#fff'}" stroke="#141414" stroke-width="2"/><text x="33" y="${oLabel?76:64}" text-anchor="middle" font-size="10" fill="#666">${f.t?'thumb':'thumb off'}</text>`;
+  holes.forEach((h,i)=>{ const x = x0 + i*gap + (i>=3 ? 22 : 0), on = h==='1';
+    s += `<circle cx="${x}" cy="40" r="14" fill="${on?'#141414':'#fff'}" stroke="#141414" stroke-width="2.5"/><text x="${x}" y="45" text-anchor="middle" font-size="12" font-weight="700" fill="${on?'#fff':'#141414'}">${(i%3)+1}</text>`; });
+  s += `<text x="${x0+gap}" y="72" text-anchor="middle" font-size="10" fill="#666">left hand</text><text x="${x0+4*gap+22}" y="72" text-anchor="middle" font-size="10" fill="#666">right hand</text>`;
+  s += `<line x1="${x0+2*gap+29}" x2="${x0+2*gap+29}" y1="22" y2="58" stroke="#ccc" stroke-width="2" stroke-dasharray="3 3"/>`;
+  return s + '</svg>';
+}
 function fingeringHtml(n){
   const I = inst(), approved = APPROVED.indexOf(I.name) > -1;
   const c = (approved || PREVIEW) ? chartFor(n) : null;
-  if (!c) return `<div class="finger"><b>${noteName(n)}</b><br>${BRASS[I.name] ? 'This chart is being checked by your teacher and will appear here soon.' : 'Fingering charts for this instrument are coming soon.'}</div>`;
+  if (!c) return `<div class="finger"><b>${noteName(n)}</b><br>${(BRASS[I.name] || WOODWIND[I.name]) ? 'This chart is being checked by your teacher and will appear here soon.' : 'Fingering charts for this instrument are coming soon.'}</div>`;
   if (c.out) return `<div class="finger"><b>${noteName(n)}</b><br>Outside the usual range for this chart.</div>`;
+  if (c.kind === 'ww') return wwHtml(n, c, approved);
   const show = (FALT >= 0 && c.alts[FALT]) ? c.alts[FALT] : c.main;
   let h = (!approved ? '<div class="msg bad" style="margin-bottom:8px">Teacher preview: not yet approved for students.</div>' : '')
     + `<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap"><div style="font-size:30px;font-weight:800">${noteName(n)}</div>`
@@ -368,6 +500,23 @@ function fingeringHtml(n){
     h += `<div style="margin-top:8px" class="muted">Alternates (other ways to play this note; they can make fast passages smoother):</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">`
       + `<button class="mode ${FALT<0?'on':''}" onclick="FALT=-1;refreshFinger()">Main</button>`
       + c.alts.map((a,i)=>`<button class="mode ${FALT===i?'on':''}" onclick="FALT=${i};refreshFinger()">${c.kind==='valves'?a.label:'Pos. '+a.label}</button>`).join('') + '</div>';
+  }
+  return h;
+}
+function wwHtml(n, c, approved){
+  const alts = c.alts || [], show = (FALT >= 0 && alts[FALT]) ? alts[FALT] : c;
+  let h = (!approved ? '<div class="msg bad" style="margin-bottom:8px">Teacher preview: not yet approved for students.</div>' : '')
+    + `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div style="font-size:30px;font-weight:800;min-width:48px">${noteName(n)}</div>${wwSVG(show, c.inst)}</div>`;
+  if (show.keys && show.keys.length) h += `<div style="margin-top:6px">${show.keys.map(k=>`<span style="display:inline-block;background:#141414;color:#fff;border-radius:14px;padding:3px 10px;font-size:13px;margin:2px">+ ${k}</span>`).join('')}</div>`;
+  const label = FALT >= 0 && alts[FALT] ? 'Alternate: ' + alts[FALT].label : (c.label ? c.label + ' (main)' : '');
+  if (label) h += `<div style="margin-top:6px"><b>${label}</b></div>`;
+  const tip = FALT >= 0 && alts[FALT] ? alts[FALT].tip : c.tip;
+  if (tip) h += `<p class="muted" style="margin:4px 0">${tip}</p>`;
+  if (c.unsure && !approved) h += `<p class="muted" style="margin:4px 0;color:#a15c00">⚠ Marked for the teacher to confirm.</p>`;
+  if (alts.length){
+    h += `<div style="margin-top:8px" class="muted">Alternates (other ways to play this note; they can make fast passages smoother):</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">`
+      + `<button class="mode ${FALT<0?'on':''}" onclick="FALT=-1;refreshFinger()">${c.label || 'Main'}</button>`
+      + alts.map((a,i)=>`<button class="mode ${FALT===i?'on':''}" onclick="FALT=${i};refreshFinger()">${a.label}</button>`).join('') + '</div>';
   }
   return h;
 }
@@ -505,7 +654,7 @@ function scoreRun(T){
 }
 
 /* expose for tests */
-window.__t = { brassChart, BRASS, buildScale, noteName, centsFromTarget, yin, hzToMidi, INSTRUMENTS, SCALES, S, durations, get T(){ return T; } };
+window.__t = { woodwindChart, WOODWIND, brassChart, BRASS, buildScale, noteName, centsFromTarget, yin, hzToMidi, INSTRUMENTS, SCALES, S, durations, get T(){ return T; } };
 render();
 </script>
 </body>
