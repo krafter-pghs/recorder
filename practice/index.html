@@ -73,25 +73,26 @@ const SCALES = {
   'Chromatic':        { up:[0,1,2,3,4,5,6,7,8,9,10,11], letters:null, minor:false }
 };
 // t = semitones written→concert; clef; rootOct = written octave for the bottom note; low = needs long analysis window
+// lo/hi = written range used by "Extended range" (school-band ranges; teacher can adjust)
 const INSTRUMENTS = [
-  {name:'Flute', t:0, clef:'treble', rootOct:4},
-  {name:'Oboe', t:0, clef:'treble', rootOct:4},
-  {name:'B♭ Clarinet', t:-2, clef:'treble', rootOct:4},
-  {name:'Bass Clarinet', t:-14, clef:'treble', rootOct:4},
-  {name:'Alto Saxophone', t:-9, clef:'treble', rootOct:4},
-  {name:'Tenor Saxophone', t:-14, clef:'treble', rootOct:4},
-  {name:'Baritone Saxophone', t:-21, clef:'treble', rootOct:4, low:true},
-  {name:'Trumpet', t:-2, clef:'treble', rootOct:4},
-  {name:'French Horn', t:-7, clef:'treble', rootOct:4},
-  {name:'Trombone', t:0, clef:'bass', rootOct:3},
-  {name:'Baritone (bass clef)', t:0, clef:'bass', rootOct:3},
-  {name:'Baritone (treble clef)', t:-14, clef:'treble', rootOct:4},
-  {name:'Tuba', t:0, clef:'bass', rootOct:2, low:true},
-  {name:'Bassoon', t:0, clef:'bass', rootOct:3},
-  {name:'Mallet Percussion', t:0, clef:'treble', rootOct:4},
-  {name:'Piano / Keys', t:0, clef:'treble', rootOct:4},
-  {name:'Guitar', t:-12, clef:'treble', rootOct:3},
-  {name:'Bass Guitar', t:-12, clef:'bass', rootOct:2, low:true}
+  {name:'Flute', t:0, clef:'treble', rootOct:4, lo:60, hi:93},                 // C4–A6
+  {name:'Oboe', t:0, clef:'treble', rootOct:4, lo:58, hi:89},                  // B♭3–F6
+  {name:'B♭ Clarinet', t:-2, clef:'treble', rootOct:4, lo:52, hi:86},          // E3–D6
+  {name:'Bass Clarinet', t:-14, clef:'treble', rootOct:4, lo:52, hi:81},       // E3–A5
+  {name:'Alto Saxophone', t:-9, clef:'treble', rootOct:4, lo:58, hi:89},       // B♭3–F6
+  {name:'Tenor Saxophone', t:-14, clef:'treble', rootOct:4, lo:58, hi:89},
+  {name:'Baritone Saxophone', t:-21, clef:'treble', rootOct:4, lo:58, hi:89, low:true},
+  {name:'Trumpet', t:-2, clef:'treble', rootOct:4, lo:54, hi:84},              // F♯3–C6
+  {name:'French Horn', t:-7, clef:'treble', rootOct:4, lo:54, hi:81},          // F♯3–A5
+  {name:'Trombone', t:0, clef:'bass', rootOct:3, lo:40, hi:70},                // E2–B♭4
+  {name:'Baritone (bass clef)', t:0, clef:'bass', rootOct:3, lo:40, hi:70},    // E2–B♭4
+  {name:'Baritone (treble clef)', t:-14, clef:'treble', rootOct:4, lo:54, hi:84},
+  {name:'Tuba', t:0, clef:'bass', rootOct:2, lo:28, hi:62, low:true},          // E1–D4
+  {name:'Bassoon', t:0, clef:'bass', rootOct:3, lo:34, hi:72},                 // B♭1–C5
+  {name:'Mallet Percussion', t:0, clef:'treble', rootOct:4, lo:60, hi:96},
+  {name:'Piano / Keys', t:0, clef:'treble', rootOct:4, lo:48, hi:84},
+  {name:'Guitar', t:-12, clef:'treble', rootOct:3, lo:52, hi:83},              // written E3–B5 (sounds 8va lower)
+  {name:'Bass Guitar', t:-12, clef:'bass', rootOct:2, lo:40, hi:67, low:true}  // written E2–G4
 ];
 const LEVELS = [
   {id:'beg', name:'Beginner', cents:30, text:'Right note, roughly in tune'},
@@ -108,7 +109,7 @@ function spell(letterIdx, pc){
 }
 function noteName(n){ return n.letter + ({'-2':'𝄫','-1':'♭','0':'','1':'♯','2':'𝄪'})[n.acc]; }
 /** Build the written scale: [{letter, acc, octave, midi}] up and back down; thirds optional. */
-function buildScale(rootPc, type, octaves, thirds, rootOct){
+function buildScale(rootPc, type, octaves, thirds, rootOct, range){
   const S = SCALES[type];
   const rootName = (S.minor ? ROOT_MINOR : ROOT_MAJOR)[rootPc];
   const rootLetterIdx = LETTERS.indexOf(rootName[0]);
@@ -128,6 +129,16 @@ function buildScale(rootPc, type, octaves, thirds, rootOct){
     return { letter:sp.letter, acc:sp.acc, octave:letterOct, midi:midi };
   }
   const len = SCALES[type].up.length, top = len*octaves;
+  if (octaves === 'ext' && range){
+    // full range: root up to the highest scale note in range, down to the lowest, back up to the root
+    let kTop = 0; while (degreeNote(kTop+1, S.up, true).midi <= range.hi) kTop++;
+    let kBot = 0; while (degreeNote(kBot-1, S.down || S.up, false).midi >= range.lo) kBot--;
+    const seq = [];
+    for (let k=0; k<=kTop; k++) seq.push(degreeNote(k, S.up, true));
+    for (let k=kTop-1; k>=kBot; k--) seq.push(degreeNote(k, S.down || S.up, false));
+    for (let k=kBot+1; k<=0; k++) seq.push(degreeNote(k, S.up, true));
+    return seq;
+  }
   let up = [], down = [];
   for (let k=0; k<=top; k++) up.push(degreeNote(k, S.up, true));
   const dset = S.down || S.up;
@@ -147,7 +158,7 @@ function buildScale(rootPc, type, octaves, thirds, rootOct){
 
 /* ======================= STAFF (SVG) ======================= */
 function diatonic(n){ return n.octave*7 + LETTERS.indexOf(n.letter); }
-function staffSVG(notes, cur, clef){
+function staffSVG(notes, cur, clef, result){
   const space = 10, left = 70, dx = 38, top = 50, W = left + notes.length*dx + 30, H = 170;
   const bottomStep = clef==='treble' ? diatonic({letter:'E',octave:4}) : diatonic({letter:'G',octave:2});
   const yOf = st => top + 4*space - (st - bottomStep)*(space/2);
@@ -157,13 +168,13 @@ function staffSVG(notes, cur, clef){
     ? `<text x="14" y="${top+4*space+9}" font-size="62" font-family="'Noto Music','Bravura','Segoe UI Symbol','Apple Symbols',serif">𝄞</text>`
     : `<text x="16" y="${top+3*space+3}" font-size="38" font-family="'Noto Music','Bravura','Segoe UI Symbol','Apple Symbols',serif">𝄢</text>`;
   notes.forEach(function(n,i){
-    const st = diatonic(n), x = left + i*dx + 14, y = yOf(st), col = i===cur ? '#b3121b' : (i<cur ? '#137333' : '#141414');
+    const st = diatonic(n), x = left + i*dx + 14, y = yOf(st), col = result ? (result.marks[i] ? '#137333' : '#b3121b') : (i===cur ? '#b3121b' : (i<cur ? '#137333' : '#141414'));
     // ledger lines
     for (let l = bottomStep-2; l >= st; l -= 2) s += `<line x1="${x-11}" x2="${x+11}" y1="${yOf(l)}" y2="${yOf(l)}" stroke="#333"/>`;
     for (let l = bottomStep+10; l <= st; l += 2) s += `<line x1="${x-11}" x2="${x+11}" y1="${yOf(l)}" y2="${yOf(l)}" stroke="#333"/>`;
     if (n.acc) s += `<text x="${x-22}" y="${y+5}" font-size="17" fill="${col}">${({'-2':'𝄫','-1':'♭','1':'♯','2':'𝄪'})[n.acc]}</text>`;
     s += `<ellipse cx="${x}" cy="${y}" rx="6.6" ry="4.8" transform="rotate(-20 ${x} ${y})" fill="${col}"/>`;
-    if (i===cur) s += `<rect x="${x-15}" y="8" width="30" height="${H-16}" rx="6" fill="#b3121b" opacity=".08"/>`;
+    if (i===cur && !result) s += `<rect x="${x-15}" y="8" width="30" height="${H-16}" rx="6" fill="#b3121b" opacity=".08"/>`;
   });
   return s + '</svg>';
 }
@@ -188,7 +199,7 @@ const store = { get(k,d){ try { const v = localStorage.getItem('practice.'+k); r
                 set(k,v){ try { localStorage.setItem('practice.'+k, JSON.stringify(v)); } catch(e){} } };
 let S = { instrument: store.get('instrument', null), level: store.get('level', 'beg'),
           root: store.get('root', 0), type: store.get('type', 'Major'), octaves: store.get('octaves', 1), thirds: store.get('thirds', false),
-          mode: 'learn', running:false, idx:0, notes:[], done:false };
+          tempo: store.get('tempo', 60), mode: store.get('mode','learn'), running:false, idx:0, notes:[], done:false, result:null };
 function inst(){ return INSTRUMENTS.find(i => i.name===S.instrument); }
 function level(){ return LEVELS.find(l => l.id===S.level) || LEVELS[0]; }
 const $ = id => document.getElementById(id);
@@ -200,7 +211,7 @@ function render(){
   if (!S.instrument){ renderSetup(); return; }
   renderPractice();
 }
-function changeSetup(){ stopListening(); S.instrument=null; render(); }
+function changeSetup(){ stopAll(); S.instrument=null; render(); }
 function renderSetup(){
   const saved = store.get('instrument', null);
   $('app').innerHTML = `<div class="card"><h2>Set up (saved on this device)</h2>
@@ -212,55 +223,155 @@ function renderSetup(){
 function saveSetup(){ const v = $('si').value; if (!v){ alertMsg('Choose your instrument.'); return; } S.instrument=v; store.set('instrument',v); store.set('level',S.level); render(); }
 function alertMsg(m){ const c=document.querySelector('.card'); if(c) c.insertAdjacentHTML('afterbegin',`<div class="msg bad" style="margin-bottom:10px">${m}</div>`); }
 
-function setOpt(k,v){ S[k]=v; store.set(k,v); stopListening(); S.idx=0; S.done=false; renderPractice(); }
+function setOpt(k,v){ S[k]=v; store.set(k,v); stopAll(); S.idx=0; S.done=false; S.result=null; renderPractice(); }
+const MODES = [ {id:'learn', name:'1 · Learn (no tempo)'}, {id:'whole', name:'2 · Whole notes'}, {id:'half', name:'3 · Half notes'}, {id:'qe', name:'4 · Quarter-eighth'} ];
+const PRACTICE_TEMPOS = [60,75,90,105,120,135,150,165,180,195,210,225,240,255];
+function currentNotes(){
+  // choose the octave that keeps the scale closest to the middle of the staff, staying inside the instrument's range
+  const I = inst(), mid = I.clef==='treble' ? 71 : 50, rng = {lo:I.lo, hi:I.hi}, th = S.thirds && S.octaves!=='ext';
+  let best = null, bestScore = 1e9;
+  [I.rootOct, I.rootOct-1, I.rootOct+1].forEach(function(o){
+    const ns = buildScale(S.root, S.type, S.octaves==='ext' ? 1 : S.octaves, th, o, rng);
+    const lo = Math.min(...ns.map(n=>n.midi)), hi = Math.max(...ns.map(n=>n.midi));
+    const fits = lo >= I.lo && hi <= I.hi, avg = ns.reduce((a,n)=>a+n.midi,0)/ns.length;
+    const score = Math.abs(avg - mid) + (fits ? 0 : 1000) + (o===I.rootOct ? 0 : 0.5);
+    if (score < bestScore){ bestScore = score; best = o; }
+  });
+  return buildScale(S.root, S.type, S.octaves, th, best, rng);
+}
 function renderPractice(){
+  FALT = -1;
   const I = inst();
-  S.notes = buildScale(S.root, S.type, S.octaves, S.thirds, I.rootOct);
+  S.notes = currentNotes();
   const name = (SCALES[S.type].minor ? ROOT_MINOR : ROOT_MAJOR)[S.root];
   const concertPc = ((S.root + I.t) % 12 + 12) % 12, concertName = (SCALES[S.type].minor ? ROOT_MINOR : ROOT_MAJOR)[concertPc];
-  const cur = S.notes[Math.min(S.idx, S.notes.length-1)];
-  $('app').innerHTML = `
+  const cur = S.notes[Math.max(0, Math.min(S.idx, S.notes.length-1))], timed = S.mode !== 'learn';
+  const octLabel = S.octaves==='ext' ? 'full range' : (S.octaves===2 ? '2 octaves' : '1 octave');
+  let h = `
   <div class="card"><div class="row">
     <label class="f">Starting note (your written key)<select onchange="setOpt('root',+this.value)">${ROOT_LABEL.map((n,i)=>opt(i,n,i===S.root)).join('')}</select></label>
     <label class="f">Scale<select onchange="setOpt('type',this.value)">${Object.keys(SCALES).map(t=>opt(t,t,t===S.type)).join('')}</select></label>
-    <label class="f">Octaves<select onchange="setOpt('octaves',+this.value)">${opt(1,'1 octave',S.octaves===1)}${opt(2,'2 octaves',S.octaves===2)}</select></label>
-    <label class="chk"><input type="checkbox" ${S.thirds?'checked':''} onchange="setOpt('thirds',this.checked)"> In 3rds</label>
+    <label class="f">Range<select onchange="setOpt('octaves',this.value==='ext'?'ext':+this.value)">${opt(1,'1 octave',S.octaves===1)}${opt(2,'2 octaves',S.octaves===2)}${opt('ext','Extended (full range)',S.octaves==='ext')}</select></label>
+    <label class="chk" title="${S.octaves==='ext'?'Not available with Extended range':''}"><input type="checkbox" ${S.thirds&&S.octaves!=='ext'?'checked':''} ${S.octaves==='ext'?'disabled':''} onchange="setOpt('thirds',this.checked)"> In 3rds</label>
     <label class="f">Level<select onchange="S.level=this.value;store.set('level',S.level);render()">${LEVELS.map(l=>opt(l.id,l.name+' (±'+l.cents+'¢)',l.id===S.level)).join('')}</select></label>
   </div>
-  <p class="muted" style="margin:10px 0 0">${name} ${S.type}${I.t ? ` · sounds as concert ${concertName}` : ''}${S.thirds?' · in 3rds':''} · ${S.notes.length} notes up and back down</p></div>
+  <p class="muted" style="margin:10px 0 0">${name} ${S.type}${I.t ? ` · sounds as concert ${concertName}` : ''} · ${octLabel}${S.thirds&&S.octaves!=='ext'?' · in 3rds':''} · ${S.notes.length} notes</p></div>
 
-  <div class="card"><div class="modes">
-    <button class="mode on">1 · Learn (no tempo)</button>
-    <button class="mode" disabled title="Coming next">2 · Whole notes</button>
-    <button class="mode" disabled title="Coming next">3 · Half notes</button>
-    <button class="mode" disabled title="Coming next">4 · Quarter-eighth</button>
+  <div class="card"><div class="modes">${MODES.map(m=>`<button class="mode ${S.mode===m.id?'on':''}" onclick="setOpt('mode','${m.id}')">${m.name}</button>`).join('')}</div>
+  ${timed ? `<div class="row" style="margin-top:12px;align-items:center"><label class="f">Tempo<select onchange="setOpt('tempo',+this.value)">${PRACTICE_TEMPOS.map(t=>opt(t,t+' bpm',t===S.tempo)).join('')}</select></label>
+     <span class="muted">4-click count-in, then play. Start whenever you're ready after the clicks; the app finds your first note. A clean pass (90% of notes in tune) moves you up 15 bpm.</span></div>`
+   : `<p class="muted" style="margin:10px 0 0">Learn: play each note and hold it steady. The next note appears when you're in tune. Any octave counts.</p>`}
   </div>
-  <p class="muted" style="margin:10px 0 0">Learn: play each note and hold it steady. The next note appears when you're in tune. Any octave counts.</p></div>
 
-  <div class="card"><div class="staffwrap" id="staff">${staffSVG(S.notes, S.done ? -1 : S.idx, I.clef)}</div></div>
-
-  <div class="big">
-    <div class="card ${S.done?'done':''}" id="tcard">${S.done ? doneHtml() : `
+  <div class="card"><div class="staffwrap" id="staff">${staffSVG(S.notes, timed ? (S.running ? S.idx : -1) : (S.done ? -1 : S.idx), I.clef, S.result)}</div></div>
+  <div class="big">`;
+  h += timed ? timedCardHtml() : learnCardHtml(cur);
+  h += `<div class="card"><h2>Fingering</h2><div id="finger">${fingeringHtml(timed && !S.running ? S.notes[0] : cur)}</div></div></div>`;
+  $('app').innerHTML = h;
+}
+function learnCardHtml(cur){
+  const I = inst();
+  return `<div class="card ${S.done?'done':''}" id="tcard">${S.done ? doneHtml() : `
       <div class="target"><div class="muted">Note ${S.idx+1} of ${S.notes.length} · play</div><div class="n" id="tn">${noteName(cur)}</div>
       <div class="c">${I.t ? 'concert '+noteName(concertSpelling(cur)) : '&nbsp;'}</div></div>
       <div class="meter" id="meter"><div class="band" style="left:${50-level().cents/2}%;width:${level().cents}%"></div><div class="mid"></div>
         <div class="needle" id="needle" style="left:50%;opacity:.15"></div><span class="lab" style="left:6px">flat</span><span class="lab" style="right:6px">sharp</span></div>
       <div class="hold"><i id="hold"></i></div>
       <div class="fb mute" id="fb">${S.running ? 'Listening…' : 'Press Start and play.'}</div>
-      <div style="text-align:center;margin-top:12px">${S.running ? '<button class="btn sec" onclick="stopListening();renderPractice()">Stop</button>' : '<button class="btn" onclick="startListening()">● Start</button>'}
+      <div style="text-align:center;margin-top:12px">${S.running ? '<button class="btn sec" onclick="stopAll();renderPractice()">Stop</button>' : '<button class="btn" onclick="startListening()">● Start</button>'}
         <button class="btn sec" onclick="S.idx=Math.max(0,S.idx-1);renderPractice()">◀ Back</button> <button class="btn sec" onclick="skip()">Skip ▶</button></div>`}
-    </div>
-    <div class="card"><h2>Fingering</h2><div class="finger">${fingeringHtml(cur)}</div></div>
-  </div>`;
+    </div>`;
 }
+function timedCardHtml(){
+  const R = S.result;
+  if (S.running) return `<div class="card" id="tcard"><div class="target"><div class="muted" id="tstat">Get ready…</div><div class="n" id="tn">—</div><div class="c" id="tsub">${S.tempo} bpm</div></div>
+      <div style="text-align:center;margin-top:12px"><button class="btn sec" onclick="stopAll();renderPractice()">Stop</button></div></div>`;
+  if (R) {
+    const pct = Math.round(R.good / R.total * 100), pass = pct >= 90;
+    return `<div class="card ${pass?'done':''}" id="tcard"><div class="target"><div class="n" style="font-size:40px">${pct}%</div>
+      <div class="c">${R.good} of ${R.total} notes in tune at ${R.tempo} bpm${R.started ? '' : ' · <b>no first note heard</b>'}</div>
+      <div class="fb ${pass?'good':'bad'}">${pass ? (R.tempo < 255 ? `Clean pass! Next: ${Math.min(255,R.tempo+15)} bpm` : 'Clean pass at top tempo!') : 'Red notes on the staff need work. Try again.'}</div></div>
+      ${R.misses.length ? `<p class="muted">${R.misses.slice(0,6).map(m=>esc(m)).join('<br>')}${R.misses.length>6?'<br>…':''}</p>` : ''}
+      <div style="text-align:center;margin-top:8px"><button class="btn" onclick="startTimed()">● ${pass && R.tempo<255 ? 'Go at '+Math.min(255,R.tempo+15) : 'Try again'}</button></div></div>`;
+  }
+  return `<div class="card" id="tcard"><div class="target"><div class="muted">${MODES.find(m=>m.id===S.mode).name.slice(4)} at</div><div class="n">${S.tempo}</div><div class="c">bpm</div></div>
+    <div style="text-align:center;margin-top:12px"><button class="btn" onclick="startTimed()">● Start</button></div>
+    <p class="muted" style="text-align:center">Headphones help: the clicks won't get into the microphone.</p></div>`;
+}
+function esc(s){ return String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
 function concertSpelling(n){ // display only: concert name of a written note
   const I = inst(), pc = (((n.midi + I.t) % 12) + 12) % 12;
   const names = ['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
   return { letter:names[pc][0], acc: names[pc].length>1 ? (names[pc][1]==='♯'?1:-1) : 0 };
 }
-function fingeringHtml(n){
-  return `<b>${noteName(n)}</b><br>Fingering charts are being checked by your teacher and will appear here soon.`;
+/* ======================= FINGERING CHARTS ======================= */
+// Instruments the teacher has approved on the proof sheet. Others show charts only with ?preview=1 in the address.
+const APPROVED = ['Trumpet','Baritone (treble clef)','Baritone (bass clef)','Trombone'];   // approved Nov 29, 2026
+const PREVIEW = /[?&]preview=1/.test(location.search);
+// Brass: open notes (harmonic series) in the pitch the chart is read in. 7th partial is naturally flat.
+const BRASS = {
+  'Trumpet':                { kind:'valves', partials:[60,67,72,76,79,84], seventh:82 },   // written
+  'Baritone (treble clef)': { kind:'valves', partials:[60,67,72,76,79,84], seventh:82 },   // written, same as trumpet
+  'Baritone (bass clef)':   { kind:'valves', partials:[46,53,58,62,65,70], seventh:68 },   // concert, 3 valves
+  'Trombone':               { kind:'slide',  partials:[46,53,58,62,65,70], seventh:68 }    // concert
+};
+const VALVE_LABEL = ['Open','2','1','1-2','2-3','1-3','1-2-3'];
+const VALVE_DOWN  = [[],[2],[1],[1,2],[2,3],[1,3],[1,2,3]];
+function brassChart(name, midi){
+  const B = BRASS[name]; if (!B) return null;
+  const opts = [];
+  B.partials.forEach(p => { const v = p - midi; if (v >= 0 && v <= 6) opts.push({ v, seventh:false }); });
+  { const v = B.seventh - midi; if (v >= 0 && v <= 6) opts.push({ v, seventh:true }); }
+  const reg = opts.filter(o => !o.seventh).sort((a,b) => a.v - b.v);
+  if (!reg.length) return { out:true };
+  const main = reg[0], alts = [];
+  if (B.kind === 'valves'){
+    const tip = main.v >= 5 ? (name==='Trumpet' ? 'Tends to run sharp: push the 3rd-valve slide out.' : 'Tends to run sharp: listen and lip it down.') : '';
+    if (main.v === 3) alts.push({ label:'3', down:[3], tip:'The 3rd valve alone gives the same note. Some players use it in fast passages; check that it\'s in tune.' });
+    reg.slice(1).filter(o => o.v <= 3).forEach(o => alts.push({ label:VALVE_LABEL[o.v], down:VALVE_DOWN[o.v], tip:'Alternate fingering. Can make a fast passage smoother; check tuning.' }));
+    return { kind:'valves', main:{ label:VALVE_LABEL[main.v], down:VALVE_DOWN[main.v] }, alts, tip };
+  }
+  reg.slice(1).forEach(o => alts.push({ label:String(o.v+1), pos:o.v+1, tip:'Alternate position. Use it when it saves a long slide move between neighboring notes.' }));
+  opts.filter(o => o.seventh && o.v+1 !== main.v+1).forEach(o => alts.push({ label:'♯'+(o.v+1), pos:o.v+1, raised:true, tip:'Slightly raised: bring the slide in a little from '+ordinal(o.v+1)+' (this note is naturally flat here).' }));
+  return { kind:'slide', main:{ label:String(main.v+1), pos:main.v+1 }, alts, tip:'' };
 }
+function ordinal(n){ return n + (['th','st','nd','rd'][n] || 'th'); }
+function chartFor(n){ const I = inst(), B = BRASS[I.name]; if (!B) return null;
+  const readMidi = (I.name==='Trumpet' || I.name==='Baritone (treble clef)') ? n.midi : n.midi + I.t;
+  return brassChart(I.name, readMidi); }
+let FALT = -1;
+function valvesSVG(down){
+  return `<svg width="150" height="56" viewBox="0 0 150 56">${[1,2,3].map((v,i)=>{ const on = down.indexOf(v)>-1, x = 25+i*50;
+    return `<circle cx="${x}" cy="26" r="20" fill="${on?'#141414':'#fff'}" stroke="#141414" stroke-width="2.5"/><text x="${x}" y="32" text-anchor="middle" font-size="17" font-weight="700" fill="${on?'#fff':'#141414'}">${v}</text>`; }).join('')}</svg>`;
+}
+function slideSVG(pos, raised){
+  const x0 = 14, w = 36;
+  return `<svg width="290" height="64" viewBox="0 0 290 64"><line x1="${x0}" x2="${x0+6*w}" y1="30" y2="30" stroke="#999" stroke-width="3"/>
+    ${[1,2,3,4,5,6,7].map(p=>{ const x = x0+(p-1)*w, on = p===pos;
+      return `<circle cx="${x}" cy="30" r="${on?13:9}" fill="${on?'#b3121b':'#fff'}" stroke="${on?'#b3121b':'#999'}" stroke-width="2"/><text x="${x}" y="${on?35:34}" text-anchor="middle" font-size="${on?14:11}" font-weight="700" fill="${on?'#fff':'#666'}">${p}</text>`; }).join('')}
+    ${raised ? `<text x="${x0+(pos-1)*w - 26}" y="58" font-size="11" fill="#b3121b">◀ slightly in</text>` : ''}
+    <text x="${x0}" y="58" font-size="10" fill="#999">closed</text><text x="${x0+6*w-24}" y="58" font-size="10" fill="#999">out</text></svg>`;
+}
+function fingeringHtml(n){
+  const I = inst(), approved = APPROVED.indexOf(I.name) > -1;
+  const c = (approved || PREVIEW) ? chartFor(n) : null;
+  if (!c) return `<div class="finger"><b>${noteName(n)}</b><br>${BRASS[I.name] ? 'This chart is being checked by your teacher and will appear here soon.' : 'Fingering charts for this instrument are coming soon.'}</div>`;
+  if (c.out) return `<div class="finger"><b>${noteName(n)}</b><br>Outside the usual range for this chart.</div>`;
+  const show = (FALT >= 0 && c.alts[FALT]) ? c.alts[FALT] : c.main;
+  let h = (!approved ? '<div class="msg bad" style="margin-bottom:8px">Teacher preview: not yet approved for students.</div>' : '')
+    + `<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap"><div style="font-size:30px;font-weight:800">${noteName(n)}</div>`
+    + (c.kind==='valves' ? valvesSVG(show.down) : slideSVG(show.pos, show.raised)) + '</div>'
+    + `<div style="margin-top:6px"><b>${FALT>=0 && c.alts[FALT] ? 'Alternate' : (c.kind==='valves' ? 'Valves' : 'Position')}: ${c.kind==='valves' ? show.label : show.label + (show.raised ? '' : ' (' + ordinal(show.pos) + ')')}</b></div>`;
+  if (FALT >= 0 && c.alts[FALT]) h += `<p class="muted" style="margin:4px 0">${c.alts[FALT].tip}</p>`;
+  else if (c.tip) h += `<p class="muted" style="margin:4px 0">${c.tip}</p>`;
+  if (c.alts.length){
+    h += `<div style="margin-top:8px" class="muted">Alternates (other ways to play this note; they can make fast passages smoother):</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">`
+      + `<button class="mode ${FALT<0?'on':''}" onclick="FALT=-1;refreshFinger()">Main</button>`
+      + c.alts.map((a,i)=>`<button class="mode ${FALT===i?'on':''}" onclick="FALT=${i};refreshFinger()">${c.kind==='valves'?a.label:'Pos. '+a.label}</button>`).join('') + '</div>';
+  }
+  return h;
+}
+function refreshFinger(){ const f = $('finger'); if (!f) return; const n = S.mode==='learn' ? S.notes[Math.min(S.idx,S.notes.length-1)] : S.notes[Math.max(0,S.idx)]; f.innerHTML = fingeringHtml(n); }
 function doneHtml(){
   const L = level(), next = LEVELS[LEVELS.indexOf(L)+1];
   return `<div class="target"><div class="n" style="font-size:34px">Scale complete ✓</div>
@@ -268,49 +379,133 @@ function doneHtml(){
     <div style="text-align:center;margin-top:12px"><button class="btn" onclick="S.idx=0;S.done=false;renderPractice()">Again</button>
     ${next ? ` <button class="btn sec" onclick="S.level='${next.id}';store.set('level','${next.id}');S.idx=0;S.done=false;render()">Try ${next.name} (±${next.cents}¢)</button>` : ''}</div>`;
 }
-function skip(){ S.idx++; if (S.idx >= S.notes.length){ S.done=true; stopListening(); } renderPractice(); }
+function skip(){ S.idx++; if (S.idx >= S.notes.length){ S.done=true; stopAll(); } renderPractice(); }
 
-/* ======================= LISTENING LOOP ======================= */
-let ac=null, stream=null, an=null, buf=null, timer=null, holdStart=0, lastGood=0;
-async function startListening(){
-  try {
-    if (!navigator.mediaDevices) throw new Error('This browser has no microphone access. Use Chrome.');
-    stream = await navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:false } });
-  } catch(e){ alertMsg('Microphone blocked ('+(e.name||'')+'). Click the mic icon in the address bar, allow it, and reload.'); return; }
+/* ======================= LISTENING ======================= */
+let ac=null, stream=null, an=null, buf=null, timer=null, holdStart=0, raf=null;
+async function openMic(){
+  if (!navigator.mediaDevices) throw new Error('This browser has no microphone access. Use Chrome.');
+  stream = await navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:false } });
   ac = new (window.AudioContext||window.webkitAudioContext)(); await ac.resume();
   const src = ac.createMediaStreamSource(stream); an = ac.createAnalyser();
   an.fftSize = inst().low ? 4096 : 2048; buf = new Float32Array(an.fftSize); src.connect(an);
+}
+function stopAll(){ clearInterval(timer); timer=null; S.running=false; if (stream) stream.getTracks().forEach(t=>t.stop()); stream=null; if (ac) ac.close(); ac=null; an=null; }
+const stopListening = stopAll;
+/** one analysis frame: {midi, rms} — midi is null when no clear pitch */
+function frame(){
+  an.getFloatTimeDomainData(buf);
+  let rms=0; for (let i=0;i<buf.length;i++) rms += buf[i]*buf[i]; rms = Math.sqrt(rms/buf.length);
+  if (rms < 0.01) return { midi:null, rms };
+  const r = yin(buf, ac.sampleRate, inst().low ? 35 : 60);
+  return (!r || r.clarity < 0.75) ? { midi:null, rms } : { midi: hzToMidi(r.hz), rms };
+}
+
+/* ---------- Learn mode ---------- */
+async function startListening(){
+  try { await openMic(); } catch(e){ alertMsg('Microphone blocked ('+(e.name||e.message||'')+'). Click the mic icon in the address bar, allow it, and reload.'); return; }
   S.running = true; holdStart = 0; renderPractice();
   timer = setInterval(tick, 40);
 }
-function stopListening(){ clearInterval(timer); timer=null; S.running=false; if (stream) stream.getTracks().forEach(t=>t.stop()); stream=null; if (ac) ac.close(); ac=null; }
 function tick(){
   if (S.done || !an) return;
-  an.getFloatTimeDomainData(buf);
-  let rms=0; for (let i=0;i<buf.length;i++) rms += buf[i]*buf[i]; rms = Math.sqrt(rms/buf.length);
   const fb=$('fb'), needle=$('needle'), hold=$('hold'); if (!fb) return;
-  const target = S.notes[S.idx], concertTarget = target.midi + inst().t;
-  if (rms < 0.01){ setHold(0); needle.style.opacity=.15; fb.className='fb mute'; fb.textContent='Listening…'; return; }
-  const r = yin(buf, ac.sampleRate, inst().low ? 35 : 60);
-  if (!r || r.clarity < 0.75){ setHold(0); fb.className='fb mute'; fb.textContent='Listening…'; return; }
-  const m = hzToMidi(r.hz), c = centsFromTarget(m, concertTarget), W = level().cents;
-  needle.style.opacity = 1; needle.style.left = Math.max(2, Math.min(98, 50 + c/2)) + '%';   // meter shows ±100¢
+  const f = frame(), target = S.notes[S.idx], concertTarget = target.midi + inst().t;
+  const setHold = p => { if (hold) hold.style.width = Math.min(100, p*100) + '%'; };
+  if (f.midi === null){ setHold(0); holdStart = 0; needle.style.opacity=.15; fb.className='fb mute'; fb.textContent='Listening…'; return; }
+  const c = centsFromTarget(f.midi, concertTarget), W = level().cents;
+  needle.style.opacity = 1; needle.style.left = Math.max(2, Math.min(98, 50 + c/2)) + '%';
   if (Math.abs(c) <= W){
     if (!holdStart) holdStart = performance.now();
     const p = (performance.now()-holdStart)/HOLD_MS; setHold(p);
     fb.className='fb good'; fb.textContent = 'In tune — hold it' + (Math.abs(c)>=3 ? ` (${c>0?'+':''}${Math.round(c)}¢)` : '');
-    if (p >= 1){ S.idx++; holdStart=0; if (S.idx >= S.notes.length){ S.done=true; stopListening(); } renderPractice(); }
+    if (p >= 1){ S.idx++; holdStart=0; if (S.idx >= S.notes.length){ S.done=true; stopAll(); } renderPractice(); }
   } else {
     holdStart = 0; setHold(0);
     if (Math.abs(c) <= 60){ fb.className='fb bad'; fb.textContent = c>0 ? `A little sharp (+${Math.round(c)}¢) — lower it` : `A little flat (${Math.round(c)}¢) — raise it`; }
-    else { const heard = ['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'][(((Math.round(m) - inst().t) % 12) + 12) % 12];
-           fb.className='fb bad'; fb.textContent = `That sounds like ${heard} — looking for ${noteName(target)}`; }
+    else { fb.className='fb bad'; fb.textContent = `That sounds like ${pcName(Math.round(f.midi) - inst().t)} — looking for ${noteName(target)}`; }
   }
-  function setHold(p){ if (hold) hold.style.width = Math.min(100, p*100) + '%'; }
+}
+function pcName(m){ return ['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'][((m % 12) + 12) % 12]; }
+
+/* ---------- Timed modes ---------- */
+// note lengths in beats; quarter-eighth: first note, top note and last note are quarters, the rest eighths
+function durations(notes, mode){
+  if (mode==='whole') return notes.map(()=>4);
+  if (mode==='half') return notes.map(()=>2);
+  // the quarter goes on the top tonic where the scale turns around (closest to the middle), not the highest note
+  const tonics = notes.map((n,i)=>({i, m:n.midi})).filter(x => (x.m - notes[0].midi) % 12 === 0 && x.m > notes[0].midi);
+  const hi = tonics.length ? Math.max(...tonics.map(x=>x.m)) : notes[0].midi;
+  let top = 0, best = 1e9; tonics.filter(x => x.m === hi).forEach(x => { const dist = Math.abs(x.i - (notes.length-1)/2); if (dist < best){ best = dist; top = x.i; } });
+  return notes.map((n,i)=> (i===0 || i===top || i===notes.length-1) ? 1 : 0.5);
+}
+let T = null;   // timed-run state
+async function startTimed(){
+  stopAll(); S.result = null;
+  try { await openMic(); } catch(e){ alertMsg('Microphone blocked ('+(e.name||e.message||'')+'). Click the mic icon in the address bar, allow it, and reload.'); return; }
+  const beat = 60 / S.tempo, d = durations(S.notes, S.mode);
+  const T0 = ac.currentTime + 0.35, notesStart = T0 + 4*beat;
+  const starts = []; let acc = 0; d.forEach(x => { starts.push(acc); acc += x; });
+  const totalBeats = acc, end = notesStart + (totalBeats + 1.5) * beat;
+  // metronome: clicks for the whole run (accent on the count-in downbeat and each bar)
+  const clicks = [];
+  for (let k = 0; T0 + k*beat < end; k++){
+    const t = T0 + k*beat; clicks.push(t);
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.value = (k % 4 === 0) ? 1600 : 1000;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(k < 4 ? 0.5 : 0.25, t+0.003); g.gain.exponentialRampToValueAtTime(0.0001, t+0.05);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t+0.06);
+  }
+  T = { beat, d, starts, T0, notesStart, end, clicks, frames: [], tempo: S.tempo, lag: (an.fftSize/2)/ac.sampleRate };
+  S.running = true; S.idx = -1; renderPractice();
+  timer = setInterval(timedTick, 20);
+}
+function timedTick(){
+  if (!an || !T) return;
+  const now = ac.currentTime, f = frame();
+  T.frames.push({ t: now - T.lag, midi: f.midi });
+  const stat = $('tstat'), tn = $('tn');
+  if (now < T.notesStart){
+    const k = Math.floor((now - T.T0) / T.beat) + 1;
+    if (stat){ stat.textContent = now < T.T0 ? 'Get ready…' : 'Count-in'; tn.textContent = now < T.T0 ? '—' : String(Math.min(4, Math.max(1,k))); }
+  } else {
+    const b = (now - T.notesStart) / T.beat;
+    let i = 0; while (i+1 < T.starts.length && T.starts[i+1] <= b) i++;
+    if (i !== S.idx && b < T.starts[T.starts.length-1] + T.d[T.d.length-1]){ S.idx = i; const st = $('staff'); if (st) st.innerHTML = staffSVG(S.notes, i, inst().clef, null);
+      const fg = $('finger'); if (fg) fg.innerHTML = fingeringHtml(S.notes[i]); }
+    if (stat){ stat.textContent = `Note ${Math.min(S.idx+1, S.notes.length)} of ${S.notes.length}`; tn.textContent = noteName(S.notes[Math.max(0,S.idx)]); }
+  }
+  if (now >= T.end){ clearInterval(timer); timer=null; S.result = scoreRun(T); stopAll(); S.idx = 0;
+    if (S.result.good / S.result.total >= 0.9 && S.tempo < 255){ S.tempo = Math.min(255, S.tempo + 15); store.set('tempo', S.tempo); }
+    renderPractice(); }
+}
+/** Score a run: line the grid up with the first note actually played, then check the middle of each note's time slot. */
+function scoreRun(T){
+  const I = inst(), W = level().cents + 10, first = S.notes[0].midi + I.t;
+  // anchor: first steady match of the first note, from 1 beat before the expected start to 2 beats after
+  let shift = 0, started = false;
+  for (let i = 0; i+1 < T.frames.length; i++){
+    const a = T.frames[i], b = T.frames[i+1];
+    if (a.t < T.notesStart - T.beat || a.t > T.notesStart + 2*T.beat) continue;
+    if (a.midi !== null && b.midi !== null && Math.abs(centsFromTarget(a.midi, first)) <= 100 && Math.abs(centsFromTarget(b.midi, first)) <= 100){ shift = a.t - T.notesStart; started = true; break; }
+  }
+  const nearClick = t => T.clicks.some(c => t >= c - 0.005 && t <= c + 0.07);
+  const marks = [], misses = [];
+  T.d.forEach(function(dur, i){
+    const s = T.notesStart + shift + T.starts[i]*T.beat, e = s + dur*T.beat, pad = 0.2*(e - s);
+    let fr = T.frames.filter(f => f.t >= s + pad && f.t <= e - pad && f.midi !== null);
+    const clean = fr.filter(f => !nearClick(f.t)); if (clean.length) fr = clean;
+    const target = S.notes[i].midi + I.t;
+    if (!fr.length){ marks.push(false); misses.push(`Note ${i+1} (${noteName(S.notes[i])}): not heard`); return; }
+    const cs = fr.map(f => centsFromTarget(f.midi, target)).sort((a,b)=>a-b), med = cs[cs.length>>1];
+    const ok = Math.abs(med) <= W; marks.push(ok);
+    if (!ok) misses.push(`Note ${i+1} (${noteName(S.notes[i])}): ` + (Math.abs(med) <= 60 ? (med > 0 ? `sharp +${Math.round(med)}¢` : `flat ${Math.round(med)}¢`) : `heard ${pcName(Math.round(target + med/100) - I.t)}`));
+  });
+  return { marks, misses, good: marks.filter(Boolean).length, total: marks.length, tempo: T.tempo, started };
 }
 
 /* expose for tests */
-window.__t = { buildScale, noteName, centsFromTarget, yin, hzToMidi, INSTRUMENTS, SCALES, S };
+window.__t = { brassChart, BRASS, buildScale, noteName, centsFromTarget, yin, hzToMidi, INSTRUMENTS, SCALES, S, durations, get T(){ return T; } };
 render();
 </script>
 </body>
