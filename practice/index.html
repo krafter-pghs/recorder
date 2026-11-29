@@ -416,11 +416,11 @@ const CLARINET = (function(){
   t[56] = W(1,0,'111','111',['RH pinky A♭/E♭ key']);
   t[57] = W(1,0,'111','11_');
   t[58] = W(1,0,'111','1__');
-  t[59] = W(1,0,'111','___',['B/F♯ sliver key'],{ alts:[ W(1,0,'111','_1_',[],{label:'Right middle finger',tip:'Chromatic fingering: use it next to B♭/F to avoid swapping fingers.'}) ] });
+  t[59] = W(1,0,'111','_1_',[],{ alts:[ W(1,0,'111','1__',['B/F♯ chromatic key'],{label:'Chromatic key',tip:'Right first finger + the small B/F♯ key between the first two right-hand rings. Smooth next to B♭ in chromatic passages.'}) ] });
   t[60] = W(1,0,'111','___');
   t[61] = W(1,0,'111','___',['LH pinky C♯/G♯ key']);
   t[62] = W(1,0,'11_','___');
-  t[63] = W(1,0,'1__','___',['E♭/B♭ sliver key'],{ alts:[ W(1,0,'11_','___',['RH bottom side key'],{label:'Side key',tip:'Side-key E♭: smoother next to D or E.'}) ] });
+  t[63] = W(1,0,'1__','___',['E♭/B♭ sliver key'],{ alts:[ W(1,0,'11_','___',['RH side key 4 (lowest)'],{label:'Side key',tip:'Side-key E♭: smoother next to D or E.'}) ] });
   t[64] = W(1,0,'1__','___');
   t[65] = W(1,0,'___','___',[],{ tip:'Thumb only.' });
   t[66] = W(0,0,'1__','___',[],{ tip:'Thumb off.' });
@@ -435,7 +435,7 @@ const CLARINET = (function(){
   t[75] = W(1,1,'111','111',['RH pinky A♭/E♭ key']);
   t[76] = W(1,1,'111','11_');
   t[77] = W(1,1,'111','1__');
-  t[78] = W(1,1,'111','___',['B/F♯ sliver key'],{ alts:[ W(1,1,'111','_1_',[],{label:'Right middle finger',tip:'Chromatic fingering: use it next to F to avoid swapping fingers.'}) ] });
+  t[78] = W(1,1,'111','_1_',[],{ alts:[ W(1,1,'111','1__',['B/F♯ chromatic key'],{label:'Chromatic key',tip:'Right first finger + the small B/F♯ key between the first two right-hand rings. Smooth next to F in chromatic passages.'}) ] });
   t[79] = W(1,1,'111','___');
   t[80] = W(1,1,'111','___',['LH pinky C♯/G♯ key']);
   t[81] = W(1,1,'11_','___');
@@ -464,6 +464,38 @@ function slideSVG(pos, raised){
       return `<circle cx="${x}" cy="30" r="${on?13:9}" fill="${on?'#b3121b':'#fff'}" stroke="${on?'#b3121b':'#999'}" stroke-width="2"/><text x="${x}" y="${on?35:34}" text-anchor="middle" font-size="${on?14:11}" font-weight="700" fill="${on?'#fff':'#666'}">${p}</text>`; }).join('')}
     ${raised ? `<text x="${x0+(pos-1)*w - 26}" y="58" font-size="11" fill="#b3121b">◀ slightly in</text>` : ''}
     <text x="${x0}" y="58" font-size="10" fill="#999">closed</text><text x="${x0+6*w-24}" y="58" font-size="10" fill="#999">out</text></svg>`;
+}
+/* Key maps: approximate layout so students can find the keys. [name, x, y, short label, kind] */
+const KEYMAP = {
+  sax: { w:260, h:330, body:[118,8,34,316], holes:[[135,78],[135,108],[135,138],[135,212],[135,242],[135,272]], keys:[
+    ['Palm E♭ key',86,24,'E♭'],['Palm D key',68,44,'D'],['Palm F key',86,64,'F'],['Bis key',160,93,'Bis'],
+    ['LH pinky G♯',92,164,'G♯'],['LH pinky low C♯',74,184,'C♯'],['LH pinky low B',98,188,'B'],['LH pinky low B♭',84,206,'B♭'],
+    ['RH side high E key',176,198,'E'],['RH side C key',176,220,'C'],['RH side B♭ key',176,242,'B♭'],
+    ['RH pinky E♭',168,292,'E♭'],['RH pinky low C',168,314,'C'] ],
+    notes:[[50,98,'palm keys'],[60,226,'LH pinky'],[205,262,'side keys'],[200,312,'RH pinky']] },
+  clarinet: { w:260, h:330, body:[120,8,30,316], holes:[[135,78],[135,108],[135,138],[135,212],[135,242],[135,272]], keys:[
+    ['Throat A key',135,30,'A'],['Throat G♯ key',162,52,'G♯'],['E♭/B♭ sliver key',156,123,'E♭'],
+    ['LH pinky C♯/G♯ key',100,160,'C♯'],['LH pinky F♯/C♯ key',100,182,'F♯'],['LH pinky E/B key',78,172,'E/B'],['LH pinky F/C key',78,194,'F/C'],
+    ['RH side trill key 1',174,196,'1'],['RH side trill key 2',174,212,'2'],['RH side trill key 3',174,228,'3'],['RH side key 4 (lowest)',174,244,'4'],
+    ['B/F♯ chromatic key',104,227,'B/F♯'],
+    ['RH pinky A♭/E♭ key',172,290,'A♭'],['RH pinky E/B key',160,312,'E/B'],['RH pinky F/C key',188,312,'F/C'] ],
+    notes:[[58,140,'LH pinky'],[205,262,'side keys'],[220,300,'RH pinky']] },
+  flute: { w:380, h:112, body:[8,46,364,18], holes:[[96,55],[126,55],[156,55],[226,55],[256,55],[286,55]], keys:[
+    ['LH pinky G♯ key',182,30,'G♯'],['RH pinky E♭ key',312,30,'E♭'],['RH pinky low C♯ key',338,80,'C♯'],['RH pinky low C key',362,80,'C'] ],
+    notes:[[20,40,'lip plate'],[96,100,'left hand'],[256,100,'right hand'],[350,104,'foot']] }
+};
+function keyMapSVG(inst, f){
+  const M = KEYMAP[/Saxophone/.test(inst) ? 'sax' : (inst==='Flute' ? 'flute' : 'clarinet')], on = f.keys || [];
+  let s = `<svg width="${M.w}" height="${M.h}" viewBox="0 0 ${M.w} ${M.h}">`;
+  const b = M.body; s += `<rect x="${b[0]}" y="${b[1]}" width="${b[2]}" height="${b[3]}" rx="10" fill="#f1f1f1" stroke="#bbb"/>`;
+  const holes = (f.lh + f.rh).split('');
+  M.holes.forEach((h,i)=>{ s += `<circle cx="${h[0]}" cy="${h[1]}" r="9" fill="${holes[i]==='1'?'#141414':'#fff'}" stroke="#141414" stroke-width="1.5"/>`; });
+  M.keys.forEach(k => { const hit = on.indexOf(k[0]) > -1;
+    const w = Math.max(20, k[3].length*7+8);
+    s += `<rect x="${k[1]-w/2}" y="${k[2]-9}" width="${w}" height="18" rx="6" fill="${hit?'#b3121b':'#fff'}" stroke="${hit?'#b3121b':'#999'}" stroke-width="${hit?2:1}"/>`
+       + `<text x="${k[1]}" y="${k[2]+4}" text-anchor="middle" font-size="10" font-weight="${hit?700:500}" fill="${hit?'#fff':'#666'}">${k[3]}</text>`; });
+  M.notes.forEach(n => { s += `<text x="${n[0]}" y="${n[1]}" font-size="9.5" fill="#999" text-anchor="middle">${n[2]}</text>`; });
+  return s + '</svg>';
 }
 function wwSVG(f, inst){
   const sax = /Saxophone/.test(inst), oLabel = inst==='B♭ Clarinet' ? 'Register' : (sax ? 'Octave' : '');
@@ -507,7 +539,10 @@ function wwHtml(n, c, approved){
   const alts = c.alts || [], show = (FALT >= 0 && alts[FALT]) ? alts[FALT] : c;
   let h = (!approved ? '<div class="msg bad" style="margin-bottom:8px">Teacher preview: not yet approved for students.</div>' : '')
     + `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><div style="font-size:30px;font-weight:800;min-width:48px">${noteName(n)}</div>${wwSVG(show, c.inst)}</div>`;
-  if (show.keys && show.keys.length) h += `<div style="margin-top:6px">${show.keys.map(k=>`<span style="display:inline-block;background:#141414;color:#fff;border-radius:14px;padding:3px 10px;font-size:13px;margin:2px">+ ${k}</span>`).join('')}</div>`;
+  if (show.keys && show.keys.length){
+    h += `<div style="margin-top:6px">${show.keys.map(k=>`<span style="display:inline-block;background:#b3121b;color:#fff;border-radius:14px;padding:3px 10px;font-size:13px;margin:2px">+ ${k}</span>`).join('')}</div>`;
+    h += `<div style="margin-top:8px"><div class="muted" style="margin-bottom:4px">Where to find ${show.keys.length>1?'these keys':'this key'} (red):</div>${keyMapSVG(c.inst, show)}<div class="muted" style="font-size:11px">Simplified layout: key shapes and exact spots vary a little by brand.</div></div>`;
+  }
   const label = FALT >= 0 && alts[FALT] ? 'Alternate: ' + alts[FALT].label : (c.label ? c.label + ' (main)' : '');
   if (label) h += `<div style="margin-top:6px"><b>${label}</b></div>`;
   const tip = FALT >= 0 && alts[FALT] ? alts[FALT].tip : c.tip;
@@ -654,7 +689,7 @@ function scoreRun(T){
 }
 
 /* expose for tests */
-window.__t = { woodwindChart, WOODWIND, brassChart, BRASS, buildScale, noteName, centsFromTarget, yin, hzToMidi, INSTRUMENTS, SCALES, S, durations, get T(){ return T; } };
+window.__t = { KEYMAP, keyMapSVG, wwHtml, woodwindChart, WOODWIND, brassChart, BRASS, buildScale, noteName, centsFromTarget, yin, hzToMidi, INSTRUMENTS, SCALES, S, durations, get T(){ return T; } };
 render();
 </script>
 </body>
